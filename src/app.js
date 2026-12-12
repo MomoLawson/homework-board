@@ -2568,6 +2568,7 @@ async function openSettings() {
   $('#setCooldown').value = String(config.alarm.cooldown_seconds);
   $('#setClockOffset').value = String(config.bell.offset_seconds || 0);
   $('#setExperimental').checked = !!prefs.experimental;
+  syncSwitchStates();
   $('#setBlacklistEnabled').checked = !!config.blacklist.enabled;
   $('#setBlacklistMessage').value = config.blacklist.message;
   $('#setBlacklistWords').value = config.blacklist.words.join('\n');
@@ -3903,6 +3904,16 @@ function toggleMoreMenu() {
   else openMoreMenu();
 }
 
+function syncSwitchStates() {
+  $$('.switch').forEach(input => {
+    const on = !!input.checked;
+    input.classList.toggle('is-on', on);
+    input.style.setProperty('--switch-on', on ? '1' : '0');
+    input.style.setProperty('--switch-knob', on ? '#ffffff' : '#8c998e');
+    input.style.background = on ? 'rgba(10,132,255,.48)' : '';
+  });
+}
+
 function applyExperimental() {
   const on = !!prefs.experimental;
   document.body.classList.toggle('experimental', on);
@@ -3910,6 +3921,7 @@ function applyExperimental() {
   if (styles) styles.media = on ? 'all' : 'not all';
   const input = $('#setExperimental');
   if (input) input.checked = on;
+  syncSwitchStates();
 }
 
 function applyConfig() {
@@ -4814,6 +4826,11 @@ function bindEvents() {
     savePrefs();
     applyViewState();
     toast(prefs.hideCursor ? '鼠标已隐藏；按 Esc 或打开更多菜单恢复' : '鼠标已恢复');
+  });
+  document.addEventListener('change', event => {
+    if (event.target && event.target.classList && event.target.classList.contains('switch')) {
+      syncSwitchStates();
+    }
   });
   $('#setExperimental').addEventListener('change', event => {
     prefs.experimental = !!event.target.checked;

@@ -2179,6 +2179,19 @@ body.theme-light .subject-view-item .sv-text{color:var(--ink);}
 
 body.theme-light .more-dock .more-toggle{background:rgba(255,255,255,.72);border-color:rgba(24,34,27,.12);color:var(--ink-dim);box-shadow:0 12px 30px rgba(35,42,34,.14),inset 0 1px 0 #fff;}
 
+/* 关闭的弹层里，表单控件也必须真正不可见 */
+.modal-backdrop[aria-hidden="true"] .modal,
+.modal-backdrop[aria-hidden="true"] .modal *{visibility:hidden!important;}
+.modal-backdrop[aria-hidden="true"]{pointer-events:none!important;}
+
+/* 开关的视觉状态用 class 同步，避免部分浏览器原生 :checked 重绘异常 */
+.switch.is-on{background:rgba(10,132,255,.48)!important;}
+.switch.is-on::after{left:21px!important;background:#fff!important;box-shadow:0 0 10px rgba(10,132,255,.55)!important;}
+body.theme-light .switch.is-on{background:rgba(10,132,255,.40)!important;}
+
+/* 开关位置改用 CSS 变量，兼容原生 :checked 不重绘的浏览器 */
+.switch::after{left:calc(3px + var(--switch-on,0) * 18px)!important;background:var(--switch-knob,#8c998e)!important;}
+
 </style>
 <style id="experimentalGlassStyle" media="not all">
 body.experimental .liquid-field{display:block!important;}
@@ -5720,6 +5733,7 @@ async function openSettings() {
   $('#setCooldown').value = String(config.alarm.cooldown_seconds);
   $('#setClockOffset').value = String(config.bell.offset_seconds || 0);
   $('#setExperimental').checked = !!prefs.experimental;
+  syncSwitchStates();
   $('#setBlacklistEnabled').checked = !!config.blacklist.enabled;
   $('#setBlacklistMessage').value = config.blacklist.message;
   $('#setBlacklistWords').value = config.blacklist.words.join('\n');
@@ -7055,6 +7069,16 @@ function toggleMoreMenu() {
   else openMoreMenu();
 }
 
+function syncSwitchStates() {
+  $$('.switch').forEach(input => {
+    const on = !!input.checked;
+    input.classList.toggle('is-on', on);
+    input.style.setProperty('--switch-on', on ? '1' : '0');
+    input.style.setProperty('--switch-knob', on ? '#ffffff' : '#8c998e');
+    input.style.background = on ? 'rgba(10,132,255,.48)' : '';
+  });
+}
+
 function applyExperimental() {
   const on = !!prefs.experimental;
   document.body.classList.toggle('experimental', on);
@@ -7062,6 +7086,7 @@ function applyExperimental() {
   if (styles) styles.media = on ? 'all' : 'not all';
   const input = $('#setExperimental');
   if (input) input.checked = on;
+  syncSwitchStates();
 }
 
 function applyConfig() {
@@ -7966,6 +7991,11 @@ function bindEvents() {
     savePrefs();
     applyViewState();
     toast(prefs.hideCursor ? '鼠标已隐藏；按 Esc 或打开更多菜单恢复' : '鼠标已恢复');
+  });
+  document.addEventListener('change', event => {
+    if (event.target && event.target.classList && event.target.classList.contains('switch')) {
+      syncSwitchStates();
+    }
   });
   $('#setExperimental').addEventListener('change', event => {
     prefs.experimental = !!event.target.checked;
