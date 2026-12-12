@@ -880,7 +880,7 @@ let DEFAULT_CFG = null;
 let config = null;
 let configSource = '内置默认';
 let items = [];
-let prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimental: false };
+let prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
 let today = todayKey();
 let customVoice = null;
 let security = { enabled: false, super: null, subjects: {}, policies: { assign: true, edit: true, archive: true, settings: true, data: true, mic: true } };
@@ -2572,7 +2572,8 @@ async function openSettings() {
   $('#setTrigger').value = String(config.alarm.trigger_seconds);
   $('#setCooldown').value = String(config.alarm.cooldown_seconds);
   $('#setClockOffset').value = String(config.bell.offset_seconds || 0);
-  $('#setExperimental').checked = !!prefs.experimental;
+  $('#setExperimentalGlass').checked = !!prefs.experimentalGlass;
+  $('#setExperimentalShutdown').checked = !!prefs.experimentalShutdown;
   syncSwitchStates();
   $('#setBlacklistEnabled').checked = !!config.blacklist.enabled;
   $('#setBlacklistMessage').value = config.blacklist.message;
@@ -3928,7 +3929,7 @@ function resetMoreHoldVisual() {
 }
 
 function startMoreHold(event) {
-  if (!prefs.experimental || shutdownActive) return;
+  if (!prefs.experimentalShutdown || shutdownActive) return;
   if ($('#moreMenu') && $('#moreMenu').classList.contains('is-open')) return;
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   moreHold.active = true;
@@ -4034,12 +4035,14 @@ async function executeShutdown() {
 }
 
 function applyExperimental() {
-  const on = !!prefs.experimental;
-  document.body.classList.toggle('experimental', on);
+  const glassOn = !!prefs.experimentalGlass;
+  document.body.classList.toggle('experimental', glassOn);
   const styles = document.getElementById('experimentalGlassStyle');
-  if (styles) styles.media = on ? 'all' : 'not all';
-  const input = $('#setExperimental');
-  if (input) input.checked = on;
+  if (styles) styles.media = glassOn ? 'all' : 'not all';
+  const glassInput = $('#setExperimentalGlass');
+  if (glassInput) glassInput.checked = glassOn;
+  const shutdownInput = $('#setExperimentalShutdown');
+  if (shutdownInput) shutdownInput.checked = !!prefs.experimentalShutdown;
   syncSwitchStates();
 }
 
@@ -4944,7 +4947,7 @@ function bindEvents() {
   $('#moreBtn').addEventListener('pointerdown', startMoreHold);
   $('#moreBtn').addEventListener('pointerup', endMoreHold);
   $('#moreBtn').addEventListener('pointercancel', endMoreHold);
-  $('#moreBtn').addEventListener('contextmenu', event => { if (prefs.experimental) event.preventDefault(); });
+  $('#moreBtn').addEventListener('contextmenu', event => { if (prefs.experimentalShutdown) event.preventDefault(); });
   window.addEventListener('pointerup', endMoreHold);
   $('#shutdownCancel').addEventListener('click', closeShutdownOverlay);
   $('#hideCursorBtn').addEventListener('click', () => {
@@ -4958,13 +4961,24 @@ function bindEvents() {
       syncSwitchStates();
     }
   });
-  $('#setExperimental').addEventListener('change', event => {
-    prefs.experimental = !!event.target.checked;
+  $('#setExperimentalGlass').addEventListener('change', event => {
+    prefs.experimentalGlass = !!event.target.checked;
     savePrefs();
     applyExperimental();
     applyTheme();
     renderBoard();
-    toast(prefs.experimental ? 'Liquid Glass 实验性界面已开启' : '已恢复标准界面');
+    toast(prefs.experimentalGlass ? 'Liquid Glass 实验性界面已开启' : '已恢复标准界面');
+  });
+  $('#setExperimentalShutdown').addEventListener('change', event => {
+    prefs.experimentalShutdown = !!event.target.checked;
+    if (!prefs.experimentalShutdown) {
+      moreHold.active = false;
+      clearInterval(moreHold.timer);
+      resetMoreHoldVisual();
+    }
+    savePrefs();
+    syncSwitchStates();
+    toast(prefs.experimentalShutdown ? '长按关机手势已开启' : '长按关机手势已关闭');
   });
   $('#subjectViewBtn').addEventListener('click', () => {
     prefs.subjectView = !prefs.subjectView;
@@ -5343,14 +5357,18 @@ function sanitizeItems(list) {
 }
 
 function sanitizePrefs(raw) {
-  if (!isObj(raw)) return { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimental: false };
+  if (!isObj(raw)) return { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
   const out = { ...raw };
   if (!isObj(out.subjects)) out.subjects = {};
   out.lastSubject = String(out.lastSubject || '');
   out.themeMode = ['light', 'dark', 'system', 'sunrise'].includes(out.themeMode) ? out.themeMode : 'dark';
   out.hideCursor = !!out.hideCursor;
   out.subjectView = !!out.subjectView;
-  out.experimental = !!out.experimental;
+  /* 旧版只有一个 experimental 开关；迁移时只恢复 Liquid Glass，关机手势必须重新手动开启。 */
+  const legacy = !!out.experimental;
+  out.experimentalGlass = out.experimentalGlass === undefined ? legacy : !!out.experimentalGlass;
+  out.experimentalShutdown = out.experimentalShutdown === undefined ? false : !!out.experimentalShutdown;
+  delete out.experimental;
   return out;
 }
 
@@ -5379,7 +5397,8 @@ function seedDemo() {
     themeMode: 'dark',
     hideCursor: false,
     subjectView: false,
-    experimental: false,
+    experimentalGlass: false,
+    experimentalShutdown: false,
     subjects: {
       '数学': {
         texts: {
@@ -5425,7 +5444,7 @@ function init() {
   config = deepClone(DEFAULT_CFG);
   configSource = '内置默认';
   items = [];
-  prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimental: false };
+  prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
   customVoice = null;
   rootHandle = null;
   rootName = '';

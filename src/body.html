@@ -336,11 +336,18 @@
 
       <div class="settings-pane" data-pane="experimental">
         <section class="sect">
-          <h3>实验性功能</h3>
-          <label class="switch-row"><span>启用 Liquid Glass 界面</span><input type="checkbox" class="switch" id="setExperimental"></label>
-          <p class="hint-line">实验性功能：真实玻璃质感、液体背景光场、动态高光、悬浮折射和弹性交互。可能增加大屏 GPU 占用；关闭后立即恢复标准界面。</p>
-          <p class="hint-line">这是可选效果，不影响作业数据、密码、计时和任何保存逻辑。</p>
+          <h3>界面实验</h3>
+          <label class="switch-row"><span>Liquid Glass 界面</span><input type="checkbox" class="switch" id="setExperimentalGlass"></label>
+          <p class="hint-line">玻璃质感、液体背景光场、动态高光、悬浮折射和弹性交互。可能增加大屏 GPU 占用；关闭后立即恢复标准界面。</p>
         </section>
+
+        <section class="sect">
+          <h3>隐藏操作实验</h3>
+          <label class="switch-row"><span>长按 10 秒关机手势</span><input type="checkbox" class="switch" id="setExperimentalShutdown"></label>
+          <p class="hint-line">开启后，长按右下角圆形「…」按钮 10 秒：第 5 秒变为电源图标并显示进度，第 10 秒进入跑马灯倒计时。仅通过本地服务启动时才会真正关机；直接打开 HTML 只演示，不会关机。</p>
+        </section>
+
+        <p class="hint-line">两个实验功能互相独立：可以只开 Liquid Glass、只开长按关机，或两个都开。</p>
       </div>
 
       <div class="settings-pane" data-pane="security">
