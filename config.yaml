@@ -1,0 +1,222 @@
+# ============================================================
+#  晚自习作业板 · 配置文件
+#
+#  这个页面不使用 localStorage / IndexedDB / Cookie。
+#  双击「启动作业板.bat」后，数据自动保存在 HTML 同级的「作业数据」里：
+#
+#    作业数据/
+#      _学习数据.json      配置、猜你想输、提醒音
+#      _学习数据.orig.json 防篡改备份
+#      音频/               英语听力音频
+#      2026-11-27/
+#        作业.json          周五：常规 + WE + BS
+#      2026-11-28/
+#        作业.json          周六：AM + WE + BS
+#      2026-11-29/
+#        作业.json          周日：常规 + BS
+#
+#  第一次使用：把本文件、作业板.html、启动器放在 D 盘/U 盘，
+#  双击「启动作业板.bat」，不要直接双击 HTML。
+#
+#  密码保护不在本文件里：设置 → 安全，密码以 PBKDF2 哈希保存在
+#  _学习数据.json 的 security 字段。
+#
+#  修改本文件后：设置 → 配置与数据 → 导入 config.yaml。
+#  导入后的配置会随作业一起写入数据文件夹，重启后从数据文件夹恢复。
+# ============================================================
+
+app:
+  title: "作业板"
+  class_name: "高一22班"
+  subtitle: "NIGHT STUDY · HOMEWORK BOARD"
+  mark: "作"
+
+# 界面文案：改这里就能换掉页面上的主要文字
+ui:
+  board_kicker: "TODAY'S ASSIGNMENTS · 今日"
+  board_title: "交收安排"
+  add_button: "布置作业"
+  add_title: "布置作业"
+  edit_title: "修改作业"
+  add_kicker: "NEW ASSIGNMENTS"
+  edit_kicker: "EDIT ASSIGNMENT"
+  weekend_locked: "周末为休息日，不布置晚自习作业"
+  normal_type: "常规作业"
+  normal_note: "晚自习收"
+  save_changes: "保存修改"
+  archive: "归档"
+  restore: "恢复"
+  archived: "已归档"
+  done_items: "已收作业"
+  history: "修改记录"
+  empty_title: "今晚还没有布置作业"
+  empty_desc: "点右上角「布置作业」，收交时间会自动排好。"
+  empty_button: "布置第一项作业"
+  summary_default: "按收交时间排序"
+  summary_pending: "项待收"
+  summary_done: "项已收"
+  collected: "COLLECTED · 已收"
+  done_all: "全部完成"
+  mark_done: "标记已收"
+  undo: "撤销"
+  footer_legend: "URGENCY · 紧急程度"
+  footer_note: "按收交时间自动排序 · 到点提醒"
+  evening_kicker: "晚自习"
+
+# 主题色：会写入 CSS 变量
+theme:
+  accent: "#0a84ff"
+  accent_bright: "#5aa9ff"
+  green: "#30d158"
+  red: "#ff453a"
+  background: "#07070a"
+  background_deep: "#050507"
+
+# 字号与行距
+display:
+  homework_font_size: 26       # 作业正文 px
+  homework_line_height: 1.22   # 作业行距
+  item_gap: 4                  # 每项作业之间额外间距
+  contrast: 1.06               # 对比度增强系数（1.0 为原样）
+
+# 设置是否自动保存（启动器模式下）
+settings:
+  autosave: true
+
+# 定时发布
+publish:
+  enabled: true
+  label: "定时发布"
+
+# 其他时间默认加多少分钟；晚自习提前分钟数在上面的 evening 里
+time:
+  other_time_offset_minutes: 30
+
+# 听力默认值；哪些科目有听力由 subjects 里的 audio 决定
+listening:
+  title_suffix: "听力"
+  spectrum_label: "频谱"
+  default_opacity: 55
+  spectrum_bars: 72
+  speeds: [0.75, 1, 1.25, 1.5, 2]
+  default_rate: 1
+  default_volume: 1
+
+# 时钟校准：不响铃，只把本机时间对齐学校铃声
+# 电脑比铃声快 10 秒 -> 填 -10；电脑比铃声慢 10 秒 -> 填 10
+bell:
+  offset_seconds: 0
+
+# 内容黑名单：作业内容包含这些词时禁止提交
+blacklist:
+  enabled: true
+  words: []              # 每行一个词；可在设置里编辑
+  message: "作业内容包含禁用词：{words}"
+
+# 预测参数
+prediction:
+  enabled: true
+  max_suggestions: 6
+  token_min_chars: 2
+
+# WE / BS / AM 的显示与可布置规则
+special:
+  WE:
+    code: "WE"
+    label: "周末作业"
+    description: "周五/周六可布置 · 周六展示 · 不计时"
+    empty: "还没有 WE 周末作业。周五/周六可在「布置作业」里选择 WE 类型。"
+    assign_weekdays: [5, 6]
+    carry: weekend
+  BS:
+    code: "BS"
+    label: "返校作业"
+    description: "周五/周六可布置 · 周日晚自习收"
+    assign_weekdays: [5, 6]
+    carry: return
+  AM:
+    code: "AM"
+    label: "晨间练习"
+    description: "周六晨间练习 · 计时"
+    empty: "还没有 AM 晨间练习。周六可在「布置作业」里选择 AM 类型。"
+    timed: true
+    default_time: "08:30"
+    assign_weekdays: [6]
+    carry: none
+
+evening:
+  # 最后一节晚自习收作业时，默认提前多少分钟（布置时可单独调整）
+  default_advance_minutes: 10
+  # 晚自习节次，请按开始时间从早到晚排列
+  sessions:
+    - name: "晚一"
+      start: "18:05"
+      end: "18:35"
+    - name: "晚二"
+      start: "18:40"
+      end: "19:40"
+    - name: "晚三"
+      start: "19:50"
+      end: "20:50"
+    - name: "晚四"
+      start: "21:00"
+      end: "21:20"
+
+subjects:
+  - name: "语文"
+    color: "#E8A66B"
+  - name: "数学"
+    color: "#6FB4E8"
+  - name: "英语"
+    color: "#A79BF2"
+    audio: true
+  - name: "物理"
+    color: "#62D3B0"
+  - name: "化学"
+    color: "#F2C14E"
+  - name: "生物"
+    color: "#8FD16A"
+  - name: "政治"
+    color: "#E88C8C"
+  - name: "历史"
+    color: "#C9A87C"
+  - name: "地理"
+    color: "#64C7D8"
+
+urgency:
+  # 按剩余时间分档，min_minutes 为该档的起始分钟数（从大到小）
+  # 60 分钟以上宽裕；15 分钟以下紧急；5 分钟以下严重紧急
+  - label: "宽裕"
+    min_minutes: 60
+    color: "#63D29B"
+  - label: "正常"
+    min_minutes: 30
+    color: "#E7C65A"
+  - label: "优先"
+    min_minutes: 5
+    color: "#F09148"
+  - label: "紧急"
+    min_minutes: 0
+    color: "#F0554A"
+
+alarm:
+  enabled: true
+  title: "请保持安静"
+  hint: "{seconds} 秒后自动关闭"
+  threshold_db: 65        # 超过该值触发“请保持安静”
+  calibration_offset: 90  # 麦克风灵敏度校准，读数偏高就调小，偏低就调大
+  trigger_seconds: 1.2    # 连续超过阈值多少秒才提醒，避免咳嗽误触
+  overlay_seconds: 3      # 全屏提醒停留时长（秒）
+  cooldown_seconds: 12    # 两次提醒的最小间隔（秒）
+
+calendar:
+  # 0=周日, 1=周一, ... 6=周六
+  weekday_names: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+  assign_weekday: 5        # 兼容旧版；实际可布置日看 special.*.assign_weekdays
+  return_weekday: 0        # 周日：BS 返校作业出现并计时
+  weekend:
+    weekday: 6             # 周六不是晚自习
+    label: "早间练习"          # 周六显示的名称
+    start: "07:20"
+    end: "08:30"
+

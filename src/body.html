@@ -1,0 +1,498 @@
+<body>
+<div class="liquid-field" aria-hidden="true">
+  <i class="lf lf-a"></i><i class="lf lf-b"></i><i class="lf lf-c"></i><i class="lf lf-d"></i>
+</div>
+<div class="app">
+
+  <!-- ======================= 顶栏 ======================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><span id="brandMark">作</span><i></i></div>
+      <div class="brand-text">
+        <span class="brand-eyebrow" id="brandSubtitle">NIGHT STUDY · HOMEWORK BOARD</span>
+        <div class="brand-line">
+          <h1 id="brandTitle">晚自习作业板</h1>
+          <span class="class-chip" id="brandClass">高二（3）班</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="session-progress" id="sessionProgress">
+      <div class="sp-head">
+        <span class="sp-kicker" id="spKicker">晚自习</span>
+        <span class="sp-name" id="spName">晚三</span>
+        <span class="sp-time" id="spTime">20:40 – 21:30</span>
+      </div>
+      <div class="sp-track">
+        <div class="sp-fill" id="spFill"></div>
+        <span class="sp-thumb" id="spThumb"></span>
+      </div>
+      <div class="sp-foot">
+        <span id="spStatus">进行中</span>
+        <span id="spNext"></span>
+      </div>
+    </div>
+
+    <div class="clock-block">
+      <div class="clock"><span id="clockMain">--:--</span><span class="sec" id="clockSec">--</span></div>
+      <div class="date-row"><span id="dateText">--月--日 周-</span><span id="bellNext"></span></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="data-chip is-warning" id="dataBtn" title="数据文件夹">
+        <i></i><span id="dataBtnText">未连接文件夹</span>
+      </button>
+      <button class="btn btn-primary" id="addBtn" title="布置作业（N）">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="addBtnText">布置作业</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" aria-label="设置" title="设置（S）">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="icon-btn" id="fsBtn" aria-label="全屏" title="全屏（F）">
+        <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================= 作业列表 ======================= -->
+  <main class="board">
+    <div class="storage-banner" id="storageBanner">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span class="banner-text"><b>未连接数据文件夹</b><em>冰点还原会清空浏览器数据。请选择一个 D 盘或 U 盘中的数据文件夹，作业会按天存进日期子文件夹。</em></span>
+      <button class="banner-btn" id="bannerConnect">选择数据文件夹</button>
+    </div>
+
+    <div class="board-head">
+      <div>
+        <div class="board-eyebrow" id="boardKicker">TODAY'S ASSIGNMENTS · 今日</div>
+        <h2 class="board-title" id="boardTitle">收交安排</h2>
+      </div>
+      <div class="board-head-right">
+        <div class="board-summary" id="boardSummary">按收交时间排序</div>
+      </div>
+    </div>
+    <div class="groups" id="groups"></div>
+    <div class="board-foot" id="boardFoot"></div>
+  </main>
+</div>
+
+<!-- ======================= 右侧竖向分贝计 ======================= -->
+<div class="sound-dock" id="soundDock" aria-label="环境声压">
+  <button class="sound-toggle" id="micBtn" aria-label="开启分贝计" title="开启分贝计">
+    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg>
+  </button>
+  <div class="sound-readout"><span id="dbValue">--</span><small>dB</small></div>
+  <div class="sound-meter"><div class="sound-meter-fill" id="soundBarFill"></div><span class="sound-threshold" id="soundThreshold"></span></div>
+</div>
+
+<div class="more-dock" id="moreDock">
+  <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">…</button>
+  <div class="more-menu" id="moreMenu" aria-hidden="true">
+    <div class="more-head"><span>MORE · 更多</span><b>显示与外观</b></div>
+    <button class="more-item" id="hideCursorBtn" type="button"><span>隐藏鼠标</span><i class="state">关闭</i></button>
+    <button class="more-item" id="subjectViewBtn" type="button"><span>按学科分类</span><i class="state">关闭</i></button>
+    <div class="more-sep"></div>
+    <div class="more-label">深浅色模式</div>
+    <div class="theme-grid">
+      <button class="theme-option" data-theme="light" type="button">浅色</button>
+      <button class="theme-option" data-theme="dark" type="button">深色</button>
+      <button class="theme-option" data-theme="system" type="button">跟随系统</button>
+      <button class="theme-option" data-theme="sunrise" type="button">日出日落</button>
+    </div>
+    <p class="more-note">日出日落按 06:30–18:30 近似判断，不联网。</p>
+  </div>
+</div>
+
+<!-- ======================= 听力播放 ======================= -->
+<canvas class="spectrum-bg" id="spectrumCanvas"></canvas>
+<div class="listening-bar" id="listeningBar" aria-hidden="true">
+  <div class="lb-info">
+    <span class="lb-kicker" id="listenKicker">LISTENING · 听力播放</span>
+    <div class="lb-title-row"><strong id="listenTitle">英语听力</strong><span id="listenSub"></span></div>
+  </div>
+  <button class="listen-play" id="listenToggleBtn" aria-label="暂停">
+    <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+  </button>
+  <span class="listen-time" id="listenTime">00:00 / 00:00</span>
+  <input class="listen-progress" id="listenSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度">
+  <label class="lb-speed">速度 <select id="listenRate"></select></label>
+  <label class="lb-volume">音量 <input type="range" id="listenVolume" min="0" max="100" value="100"><span id="listenVolumeVal">100%</span></label>
+  <label class="lb-opacity"><span id="spectrumLabel">频谱</span> <input type="range" id="spectrumOpacity" min="0" max="100" value="55"><span id="spectrumOpacityVal">55%</span></label>
+  <button class="listen-stop" id="listenStopBtn" aria-label="结束播放">
+    <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
+</div>
+
+<!-- ======================= 布置作业 ======================= -->
+<div class="modal-backdrop" id="addModal" aria-hidden="true">
+  <section class="modal modal-add" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker" id="addKicker">NEW ASSIGNMENTS</p>
+        <h2 id="addTitle">布置作业</h2>
+      </div>
+      <button class="icon-btn" data-close="addModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="modal-body">
+      <div class="field" id="kindField" hidden>
+        <div class="field-head">
+          <span class="field-label">作业类型 <small>TYPE</small></span>
+          <span class="field-hint" id="kindHint">仅周五可布置 WE / BS</span>
+        </div>
+        <div class="chips" id="kindChips"></div>
+      </div>
+
+      <div class="field" id="publishField">
+        <div class="field-head">
+          <span class="field-label">定时发布 <small>SCHEDULE</small></span>
+          <span class="field-hint">留空立即发布；时间需晚于现在</span>
+        </div>
+        <div class="publish-row">
+          <input type="time" id="publishTime" aria-label="作业发布时间">
+          <button class="mini-btn" id="publishClear" type="button">清除</button>
+        </div>
+      </div>
+
+      <div class="edit-history" id="editHistory" hidden></div>
+
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label">科目 <small>SUBJECT</small></span>
+          <span class="field-hint" id="prefHint"></span>
+        </div>
+        <div class="chips" id="subjectChips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span class="field-label">作业内容 <small>ASSIGNMENTS</small></span>
+          <span class="field-hint">同一科可一次布置多项，每项单独选收作业时间</span>
+        </div>
+        <div class="suggest-wrap" id="suggestWrap">
+          <div class="suggest-label">
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2H22l-6 4.6 2.3 7.2-6.3-4.6-6.3 4.6L8 13.8 2 9.2h7.6z"/></svg>
+            猜你想输 <span id="suggestFor">第 1 项</span>
+          </div>
+          <div class="suggest" id="suggestChips"></div>
+        </div>
+        <div class="hw-rows" id="hwRows"></div>
+        <button class="add-row-btn" id="addRowBtn" type="button">＋ 再加一项作业</button>
+      </div>
+
+      <div class="batch-summary" id="batchSummary"></div>
+    </div>
+
+    <footer class="modal-foot">
+      <button class="btn danger-text" id="deleteHwBtn" hidden>归档这项</button>
+      <span class="foot-hint" id="addFootHint">Ctrl + Enter 布置全部</span>
+      <button class="btn" data-close="addModal">取消</button>
+      <button class="btn btn-primary" id="submitHwBtn">布置作业</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 设置 ======================= -->
+<div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+  <section class="modal modal-settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker">SETTINGS</p>
+        <h2 id="settingsTitle">设置</h2>
+      </div>
+      <button class="icon-btn" data-close="settingsModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="settings-tabs" role="tablist" aria-label="设置分类">
+      <button class="settings-tab is-active" data-tab="basic" role="tab" aria-selected="true">班级与节次</button>
+      <button class="settings-tab" data-tab="sound" role="tab" aria-selected="false">分贝与提醒</button>
+      <button class="settings-tab" data-tab="data" role="tab" aria-selected="false">配置与数据</button>
+      <button class="settings-tab" data-tab="experimental" role="tab" aria-selected="false">实验</button>
+      <button class="settings-tab" data-tab="security" role="tab" aria-selected="false">安全</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="settings-pane is-active" data-pane="basic">
+      <section class="sect">
+        <h3>班级信息</h3>
+        <div class="grid-2">
+          <label class="input"><span>大屏标题</span><input id="setTitle" maxlength="20" placeholder="晚自习作业板"></label>
+          <label class="input"><span>班级</span><input id="setClass" maxlength="20" placeholder="高二（3）班"></label>
+        </div>
+        <div style="margin-top:10px">
+          <label class="input"><span>副标题（英文小字）</span><input id="setSubtitle" maxlength="48" placeholder="NIGHT STUDY · HOMEWORK BOARD"></label>
+        </div>
+      </section>
+
+      <section class="sect">
+        <h3>时钟校准</h3>
+        <p class="hint-line">不响铃；只把页面时钟、节次进度和作业倒计时对齐学校铃声。</p>
+        <label class="input"><span>电脑比学校铃声快/慢多少秒</span>
+          <input id="setClockOffset" type="number" min="-300" max="300" step="1" inputmode="numeric" placeholder="0">
+        </label>
+        <p class="hint-line">电脑比铃声快 10 秒就填 <b>-10</b>（把计时向后拉 10 秒）；比铃声慢就填正数。</p>
+      </section>
+
+      <section class="sect">
+        <div class="sect-head">
+          <h3>晚自习时间</h3>
+          <button class="add-session-btn" id="addSessionBtn" type="button">＋ 添加一节</button>
+        </div>
+        <div class="session-editor" id="sessionEditor"></div>
+        <label class="input inline-input"><span>最后一节默认提前</span><input id="setAdvance" type="number" min="0" max="120" inputmode="numeric"><span>分钟收</span></label>
+        <p class="hint-line">收作业时间 = 该节结束时间；最后一节 = 结束时间 − 提前分钟数。</p>
+      </section>
+      </div>
+
+      <div class="settings-pane" data-pane="sound">
+      <section class="sect">
+        <h3>分贝计与安静提醒</h3>
+        <div class="grid-2">
+          <label class="switch-row"><span>超过阈值时全屏提醒</span><input type="checkbox" class="switch" id="setAlarmEnabled"></label>
+          <label class="input"><span>阈值（dB）</span><input id="setThreshold" type="number" min="30" max="110" inputmode="numeric"></label>
+        </div>
+        <div class="grid-3" style="margin-top:11px">
+          <label class="input"><span>灵敏度校准</span><input id="setOffset" type="number" min="40" max="120" inputmode="numeric"></label>
+          <label class="input"><span>持续超标（秒）</span><input id="setTrigger" type="number" min="0.2" max="10" step="0.1" inputmode="decimal"></label>
+          <label class="input"><span>提醒间隔（秒）</span><input id="setCooldown" type="number" min="3" max="120" inputmode="numeric"></label>
+        </div>
+        <div class="voice-row">
+          <span class="voice-name" id="voiceName">提醒语音：内置「请保持安静」</span>
+          <button class="mini-btn" id="voiceTestBtn" type="button">试听</button>
+          <button class="mini-btn" id="voiceUploadBtn" type="button">上传 mp3</button>
+          <button class="mini-btn" id="voiceResetBtn" type="button">恢复内置</button>
+        </div>
+        <p class="hint-line">读数偏高就调小校准值，偏低就调大。语音由 edge-tts（zh-CN-XiaoxiaoNeural）离线生成并内嵌。</p>
+      </section>
+      </div>
+
+      <div class="settings-pane" data-pane="data">
+      <section class="sect">
+        <h3>配置与数据</h3>
+        <div class="source-row"><span>当前配置来源</span><b id="configSource">内置默认</b></div>
+        <div class="btn-row">
+          <button class="btn" id="importConfigBtn" type="button">导入 config.yaml</button>
+          <button class="btn" id="exportConfigBtn" type="button">导出 config.yaml</button>
+          <button class="btn" id="exportBackupBtn" type="button">导出作业备份</button>
+          <button class="btn" id="importBackupBtn" type="button">恢复备份</button>
+        </div>
+        <p class="hint-line">本地双击打开时，浏览器无法自动读取同目录的 config.yaml；修改后请在这里导入一次。通过 http 部署则每次自动读取。</p>
+      </section>
+
+      <section class="sect">
+        <h3>内容黑名单</h3>
+        <div class="grid-2">
+          <label class="switch-row"><span>启用禁用词检查</span><input type="checkbox" class="switch" id="setBlacklistEnabled"></label>
+          <label class="input"><span>提示文案（{words} 会替换为命中词）</span><input id="setBlacklistMessage" maxlength="80"></label>
+        </div>
+        <label class="input"><span>禁用词（每行一个，不区分大小写）</span>
+          <textarea id="setBlacklistWords" rows="4" placeholder="每行一个词"></textarea>
+        </label>
+        <p class="hint-line">提交或修改作业时会检查；命中后不写入数据。</p>
+      </section>
+
+      <section class="sect">
+        <h3>今日归档</h3>
+        <div class="archive-list" id="archiveList"></div>
+        <p class="hint-line">删除作业会先归档；这里可以恢复当天归档的作业。</p>
+      </section>
+
+      <section class="sect danger">
+        <h3>数据清理</h3>
+        <div class="btn-row">
+          <button class="btn btn-danger" id="clearTodayBtn" type="button">清空今日作业</button>
+          <button class="btn btn-danger" id="resetConfigBtn" type="button">恢复默认配置</button>
+          <button class="btn btn-danger" id="clearPrefsBtn" type="button">清除输入记忆</button>
+          <button class="btn btn-danger" id="clearArchiveBtn" type="button">清空今日归档</button>
+          <button class="btn btn-danger" id="clearHistoryBtn" type="button">清除修改记录</button>
+        </div>
+      </section>
+      </div>
+
+      <div class="settings-pane" data-pane="experimental">
+        <section class="sect">
+          <h3>实验性功能</h3>
+          <label class="switch-row"><span>启用 Liquid Glass 界面</span><input type="checkbox" class="switch" id="setExperimental"></label>
+          <p class="hint-line">实验性功能：真实玻璃质感、液体背景光场、动态高光、悬浮折射和弹性交互。可能增加大屏 GPU 占用；关闭后立即恢复标准界面。</p>
+          <p class="hint-line">这是可选效果，不影响作业数据、密码、计时和任何保存逻辑。</p>
+        </section>
+      </div>
+
+      <div class="settings-pane" data-pane="security">
+        <section class="sect">
+          <h3>密码保护</h3>
+          <p class="security-status" id="securityStatus">未设置超管密码</p>
+          <div class="btn-row">
+            <button class="btn" id="toggleSecurityBtn" type="button">停用密码</button>
+          </div>
+
+          <div class="security-policies" id="securityPolicies">
+            <p class="hint-line">选择哪些操作需要密码（超级管理员密码始终可用）：</p>
+            <div class="security-policy-grid">
+              <label class="switch-row"><span>布置作业</span><input type="checkbox" class="switch" data-policy="assign"></label>
+              <label class="switch-row"><span>修改作业</span><input type="checkbox" class="switch" data-policy="edit"></label>
+              <label class="switch-row"><span>归档作业</span><input type="checkbox" class="switch" data-policy="archive"></label>
+              <label class="switch-row"><span>打开设置</span><input type="checkbox" class="switch" data-policy="settings"></label>
+              <label class="switch-row"><span>数据管理</span><input type="checkbox" class="switch" data-policy="data"></label>
+              <label class="switch-row"><span>开启分贝计</span><input type="checkbox" class="switch" data-policy="mic"></label>
+            </div>
+            <p class="hint-line">安全页本身在设置超管密码后进入时仍需超管密码。</p>
+          </div>
+          <label class="input"><span>超级管理员密码（至少 4 位）</span>
+            <input id="setSuperPassword" type="password" autocomplete="off" maxlength="64" placeholder="设置或修改超管密码">
+          </label>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn btn-primary" id="saveSuperBtn" type="button">设置 / 修改超管密码</button>
+          </div>
+          <p class="hint-line">超管密码可用于任何场景；忘记超管密码将无法恢复保护。学科密码忘记时，由超管在下方删除并重设。</p>
+        </section>
+
+        <section class="sect">
+          <h3>学科密码</h3>
+          <p class="hint-line">每个学科可以设置多个密码；布置/修改/归档该科作业时，输入任一学科密码或超管密码即可。</p>
+          <div class="security-subjects" id="subjectSecurityList"></div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="modal-foot">
+      <span class="settings-error" id="settingsError"></span>
+      <button class="btn" data-close="settingsModal">关闭（已自动保存）</button>
+      <button class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 数据文件 ======================= -->
+<div class="modal-backdrop" id="dataModal" aria-hidden="true">
+  <section class="modal modal-data" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker">DATA FOLDER · 冰点还原环境</p>
+        <h2 id="dataTitle">数据文件夹</h2>
+      </div>
+      <button class="icon-btn" data-close="dataModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="data-status-card">
+        <span class="data-status-dot" id="dataStatusDot"></span>
+        <div>
+          <b id="dataModalState">未连接数据文件夹</b>
+          <p id="dataModalDesc">当前所有改动只保存在页面内存中，刷新或重启后会丢失。</p>
+        </div>
+      </div>
+      <p class="hint-line" style="margin-top:12px">本页面不写入浏览器缓存。选择一个文件夹后，所有学习数据都会保存在里面，每天的作业放进以日期命名的子文件夹。</p>
+      <pre class="data-tree" id="dataTree">作业数据/
+├─ _学习数据.json      配置、猜你想输、提醒音
+└─ 2026-11-29/
+   └─ 作业.json        当天作业</pre>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn btn-primary" id="dataSaveAsBtn" type="button">选择数据文件夹</button>
+      </div>
+      <p class="hint-line">文件夹请放在 <b style="color:var(--amber)">D 盘、U 盘或其他非还原分区</b>。若放在冰点还原的系统盘，重启后整个文件夹也会被清除。</p>
+      <div class="data-manual">
+        <span>不支持文件夹自动写入时</span>
+        <button class="mini-btn" id="dataExportBtn" type="button">导出今日数据 JSON</button>
+        <button class="mini-btn" id="dataImportBtn" type="button">导入今日数据 JSON</button>
+      </div>
+    </div>
+    <footer class="modal-foot">
+      <span class="settings-error" id="dataModalMsg"></span>
+      <button class="btn" id="dataSaveNowBtn" type="button">立即保存</button>
+      <button class="btn btn-danger" id="dataDisconnectBtn" type="button">断开</button>
+      <button class="btn" data-close="dataModal">关闭</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 密码校验 ======================= -->
+<div class="modal-backdrop" id="passwordModal" aria-hidden="true">
+  <section class="modal modal-confirm password-modal" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker">PASSWORD · 安全验证</p>
+        <h2 id="passwordTitle">请输入密码</h2>
+      </div>
+    </header>
+    <div class="modal-body">
+      <p id="passwordText" class="password-text">此操作需要密码。</p>
+      <label class="input"><span>密码</span><input id="passwordInput" type="password" autocomplete="off" maxlength="64"></label>
+      <p class="settings-error" id="passwordError"></p>
+      <p class="hint-line">可以使用该学科密码，或超级管理员密码。</p>
+    </div>
+    <footer class="modal-foot">
+      <span class="foot-hint"></span>
+      <button class="btn" id="passwordCancel" type="button">取消</button>
+      <button class="btn btn-primary" id="passwordSubmit" type="button">验证</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 完整性校验 ======================= -->
+<div class="modal-backdrop" id="integrityModal" aria-hidden="true">
+  <section class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="integrityTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker">INTEGRITY CHECK · 完整性校验</p>
+        <h2 id="integrityTitle">检测到数据被修改</h2>
+      </div>
+    </header>
+    <div class="modal-body">
+      <p id="integrityText">当前学习数据文件的完整性签名不匹配。</p>
+      <p class="hint-line" id="integrityDetail"></p>
+    </div>
+    <footer class="modal-foot">
+      <span class="foot-hint"></span>
+      <button class="btn" id="integrityKeep" type="button">保留修改内容</button>
+      <button class="btn btn-primary" id="integrityRestore" type="button">还原原文件</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 确认框 ======================= -->
+<div class="modal-backdrop" id="confirmModal" aria-hidden="true">
+  <section class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-body">
+      <h2 id="confirmTitle">确认操作</h2>
+      <p id="confirmText"></p>
+    </div>
+    <footer class="modal-foot" style="border-top:0;padding-top:8px">
+      <span class="foot-hint"></span>
+      <button class="btn" id="confirmCancel">取消</button>
+      <button class="btn btn-danger" id="confirmOk">确定</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 安静提醒 ======================= -->
+<div class="alarm" id="alarmOverlay" aria-hidden="true">
+  <div class="alarm-content">
+    <div class="alarm-icon">!</div>
+    <div class="alarm-text" id="alarmTitle">请保持安静</div>
+    <div class="alarm-meta">当前 <b id="alarmDb">--</b> dB · 超过阈值 <b id="alarmThreshold">65</b> dB</div>
+    <div class="alarm-hint" id="alarmHint">3 秒后自动关闭</div>
+  </div>
+</div>
+
+<!-- ======================= Toast ======================= -->
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span class="toast-msg" id="toastMsg"></span>
+  <button class="toast-action" id="toastAction" hidden>撤销</button>
+</div>
+
+<!-- 隐藏文件输入 -->
+<input type="file" id="configFileInput" accept=".yaml,.yml,.txt,text/yaml,text/plain" hidden>
+<input type="file" id="backupFileInput" accept=".json,application/json" hidden>
+<input type="file" id="voiceFileInput" accept=".mp3,audio/mpeg" hidden>
+<input type="file" id="dataFileInput" accept=".json,application/json" hidden>
+<input type="file" id="audioFileInput" accept="audio/*" hidden>
+<audio id="listenAudio" preload="auto"></audio>
+
+<!-- ======================= 默认配置（与 config.yaml 同步） ======================= -->
+

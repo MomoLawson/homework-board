@@ -1,0 +1,14 @@
+from pathlib import Path
+root=Path(__file__).parent
+base=root.parent
+src=base/'src'
+head=(src/'head.html').read_text(encoding='utf-8')
+css=(src/'style.css').read_text(encoding='utf-8')
+exp=(src/'experimental.css').read_text(encoding='utf-8')
+body=(src/'body.html').read_text(encoding='utf-8')
+conf=(base/'config.yaml').read_text(encoding='utf-8')
+app=(src/'app.js').read_text(encoding='utf-8')
+html = head + '<style>\n' + css + '\n</style>\n<style id="experimentalGlassStyle" media="not all">\n' + exp + '\n</style>\n</head>\n' + body + '<script type="text/yaml" id="defaultConfig">\n' + conf + '</script>\n\n<script>\n' + app + '\n</script>\n</body>\n</html>\n'
+out=base/'作业板.html'
+out.write_text(html,encoding='utf-8')
+print('built',out,len(html.encode()))
