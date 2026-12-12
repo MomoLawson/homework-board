@@ -86,7 +86,11 @@
 </div>
 
 <div class="more-dock" id="moreDock">
-  <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">…</button>
+  <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">
+    <span class="more-dots">…</span>
+    <svg class="more-power" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M6.3 5.3a8 8 0 1 0 11.4 0"/></svg>
+    <svg class="more-hold-ring" id="moreHoldRing" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" pathLength="100"></circle></svg>
+  </button>
   <div class="more-menu" id="moreMenu" aria-hidden="true">
     <div class="more-head"><span>MORE · 更多</span><b>显示与外观</b></div>
     <button class="more-item" id="hideCursorBtn" type="button"><span>隐藏鼠标</span><i class="state">关闭</i></button>
@@ -100,6 +104,23 @@
       <button class="theme-option" data-theme="sunrise" type="button">日出日落</button>
     </div>
     <p class="more-note">日出日落按 06:30–18:30 近似判断，不联网。</p>
+  </div>
+</div>
+
+<!-- ======================= 长按关机倒计时（实验性 / 仅服务端） ======================= -->
+<div class="shutdown-overlay" id="shutdownOverlay" aria-hidden="true">
+  <div class="shutdown-marquee shutdown-marquee-top">
+    <div class="shutdown-track"><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span></div>
+  </div>
+  <div class="shutdown-panel">
+    <div class="shutdown-kicker">SHUTDOWN · 系统关机</div>
+    <div class="shutdown-count" id="shutdownCount">10</div>
+    <div class="shutdown-mode" id="shutdownMode">演示模式：不会执行关机</div>
+    <p class="shutdown-warning">长按确认已完成。倒计时结束后执行关机；按 Esc 或下方按钮可取消。</p>
+    <button class="shutdown-cancel" id="shutdownCancel" type="button">取消关机</button>
+  </div>
+  <div class="shutdown-marquee shutdown-marquee-bottom">
+    <div class="shutdown-track"><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span></div>
   </div>
 </div>
 

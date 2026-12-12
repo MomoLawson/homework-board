@@ -2,6 +2,7 @@
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DataRoot = Join-Path $Root '作业数据'
 $AudioRoot = Join-Path $DataRoot '音频'
+$ShutdownToken = [guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
 New-Item -ItemType Directory -Force -Path $AudioRoot | Out-Null
 
@@ -181,7 +182,7 @@ while ($true) {
         if ([string]::IsNullOrWhiteSpace($dayText)) { $dayText = 'null' }
         if ([string]::IsNullOrWhiteSpace($globalBackupText)) { $globalBackupText = 'null' }
         if ([string]::IsNullOrWhiteSpace($dayBackupText)) { $dayBackupText = 'null' }
-        $json = '{"global":' + $globalText + ',"day":' + $dayText + ',"globalBackup":' + $globalBackupText + ',"dayBackup":' + $dayBackupText + ',"date":"' + $date + '"}'
+        $json = '{"global":' + $globalText + ',"day":' + $dayText + ',"globalBackup":' + $globalBackupText + ',"dayBackup":' + $dayBackupText + ',"date":"' + $date + '","shutdownToken":"' + $ShutdownToken + '"}'
         Send-Text $stream 200 'application/json; charset=utf-8' $json
       } elseif ($path -like '/api/audio/*') {
         $name = [System.IO.Path]::GetFileName([System.Uri]::UnescapeDataString($path.Substring('/api/audio/'.Length)))
@@ -196,7 +197,20 @@ while ($true) {
         $stream.Write($continue, 0, $continue.Length)
         $stream.Flush()
       }
-      if ($path -eq '/api/save') {
+      if ($path -eq '/api/shutdown') {
+        $body = Read-Body $stream $length
+        $text = [System.Text.Encoding]::UTF8.GetString($body)
+        $payload = $null
+        try { $payload = $text | ConvertFrom-Json } catch { $payload = $null }
+        if (-not $payload -or -not $payload.token -or $payload.token -ne $ShutdownToken) {
+          Send-Text $stream 400 'application/json; charset=utf-8' '{"ok":false,"error":"bad token"}'
+        } elseif ($env:OS -ne 'Windows_NT') {
+          Send-Text $stream 400 'application/json; charset=utf-8' '{"ok":false,"demo":true,"error":"not windows"}'
+        } else {
+          Start-Process -FilePath 'shutdown.exe' -ArgumentList '/s','/t','0','/f' -WindowStyle Hidden
+          Send-Text $stream 200 'application/json; charset=utf-8' '{"ok":true}'
+        }
+      } elseif ($path -eq '/api/save') {
         $body = Read-Body $stream $length
         $text = [System.Text.Encoding]::UTF8.GetString($body)
         $payload = $text | ConvertFrom-Json

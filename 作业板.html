@@ -2192,6 +2192,78 @@ body.theme-light .switch.is-on{background:rgba(10,132,255,.40)!important;}
 /* 开关位置改用 CSS 变量，兼容原生 :checked 不重绘的浏览器 */
 .switch::after{left:calc(3px + var(--switch-on,0) * 18px)!important;background:var(--switch-knob,#8c998e)!important;}
 
+/* ============================================================
+   实验性隐藏关机手势 / 跑马灯倒计时
+   ============================================================ */
+.more-toggle{position:relative;}
+.more-dots,.more-power{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .42s var(--spring),transform .42s var(--spring);}
+.more-power{opacity:0;transform:scale(.35) rotate(-25deg);width:21px;height:21px;margin:auto;}
+.more-power path{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.more-hold-ring{position:absolute;inset:-6px;width:58px;height:58px;transform:rotate(-90deg);opacity:0;pointer-events:none;transition:opacity .3s ease;}
+.more-hold-ring circle{fill:none;stroke:#ff6258;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;filter:drop-shadow(0 0 5px rgba(255,80,70,.55));}
+.more-toggle.is-holding{border-color:rgba(255,105,92,.62)!important;background:rgba(255,69,58,.18)!important;color:#ffb2ac!important;box-shadow:0 0 0 1px rgba(255,90,80,.20) inset,0 0 26px rgba(255,60,50,.22)!important;}
+.more-toggle.is-holding .more-dots{opacity:0;transform:scale(.35);}
+.more-toggle.is-holding .more-power{opacity:1;transform:scale(1) rotate(0);}
+.more-toggle.is-holding .more-hold-ring{opacity:1;}
+.more-toggle.is-holding{animation:holdBreathe 1.1s ease-in-out infinite;}
+@keyframes holdBreathe{0%,100%{box-shadow:0 0 0 1px rgba(255,90,80,.20) inset,0 0 20px rgba(255,60,50,.18);}50%{box-shadow:0 0 0 1px rgba(255,90,80,.30) inset,0 0 34px rgba(255,60,50,.34);}}
+
+.shutdown-overlay{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(5,5,9,.86);
+  backdrop-filter:blur(34px) saturate(140%);
+  -webkit-backdrop-filter:blur(34px) saturate(140%);
+  opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s ease;
+}
+.shutdown-overlay.is-open{opacity:1;visibility:visible;}
+.shutdown-panel{
+  position:relative;z-index:2;text-align:center;
+  width:min(620px,calc(100vw - 40px));padding:52px 44px 42px;
+  border:1px solid rgba(255,255,255,.14);border-radius:28px;
+  background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025) 46%,rgba(255,70,60,.06));
+  box-shadow:0 35px 120px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.30);
+}
+.shutdown-kicker{font-family:var(--font-mono);font-size:9px;letter-spacing:.30em;color:#ff9b92;}
+.shutdown-count{
+  font-family:var(--font-mono);font-size:clamp(110px,16vw,190px);line-height:.92;font-weight:600;
+  letter-spacing:-.07em;margin:15px 0 8px;
+  background:linear-gradient(100deg,#fff 10%,#ffb2a9 42%,#ff554a 70%,#fff 96%);
+  background-size:240% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shutdownCountSweep 2.4s linear infinite;
+  text-shadow:0 0 40px rgba(255,70,60,.18);
+}
+@keyframes shutdownCountSweep{to{background-position:-240% 0;}}
+.shutdown-mode{font-size:12px;color:#ffd2cd;letter-spacing:.06em;}
+.shutdown-warning{margin:12px auto 0;max-width:420px;font-size:10.5px;line-height:1.7;color:rgba(255,230,226,.55);}
+.shutdown-cancel{
+  appearance:none;margin-top:22px;height:38px;padding:0 22px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11px;cursor:pointer;transition:.2s;
+}
+.shutdown-cancel:hover{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.4);}
+.shutdown-cancel:active{transform:scale(.96);}
+.shutdown-marquee{
+  position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;
+  padding:12px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.025);
+}
+.shutdown-marquee-top{top:0;}
+.shutdown-marquee-bottom{bottom:0;}
+.shutdown-track{
+  display:inline-flex;white-space:nowrap;width:max-content;
+  animation:shutdownMarquee 14s linear infinite;
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.20em;color:rgba(255,190,182,.55);
+}
+.shutdown-track span{padding-right:36px;}
+@keyframes shutdownMarquee{from{transform:translateX(0);}to{transform:translateX(-50%);}}
+body.shutdown-open{overflow:hidden;}
+body.shutdown-open .more-toggle{pointer-events:none;}
+@media (prefers-reduced-motion:reduce){
+  .shutdown-count,.shutdown-track,.more-toggle.is-holding{animation:none!important;}
+}
+
 </style>
 <style id="experimentalGlassStyle" media="not all">
 body.experimental .liquid-field{display:block!important;}
@@ -2527,7 +2599,11 @@ body.theme-light .subject-view-item{background:rgba(255,255,255,.55)!important;b
 </div>
 
 <div class="more-dock" id="moreDock">
-  <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">…</button>
+  <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">
+    <span class="more-dots">…</span>
+    <svg class="more-power" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M6.3 5.3a8 8 0 1 0 11.4 0"/></svg>
+    <svg class="more-hold-ring" id="moreHoldRing" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" pathLength="100"></circle></svg>
+  </button>
   <div class="more-menu" id="moreMenu" aria-hidden="true">
     <div class="more-head"><span>MORE · 更多</span><b>显示与外观</b></div>
     <button class="more-item" id="hideCursorBtn" type="button"><span>隐藏鼠标</span><i class="state">关闭</i></button>
@@ -2541,6 +2617,23 @@ body.theme-light .subject-view-item{background:rgba(255,255,255,.55)!important;b
       <button class="theme-option" data-theme="sunrise" type="button">日出日落</button>
     </div>
     <p class="more-note">日出日落按 06:30–18:30 近似判断，不联网。</p>
+  </div>
+</div>
+
+<!-- ======================= 长按关机倒计时（实验性 / 仅服务端） ======================= -->
+<div class="shutdown-overlay" id="shutdownOverlay" aria-hidden="true">
+  <div class="shutdown-marquee shutdown-marquee-top">
+    <div class="shutdown-track"><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span></div>
+  </div>
+  <div class="shutdown-panel">
+    <div class="shutdown-kicker">SHUTDOWN · 系统关机</div>
+    <div class="shutdown-count" id="shutdownCount">10</div>
+    <div class="shutdown-mode" id="shutdownMode">演示模式：不会执行关机</div>
+    <p class="shutdown-warning">长按确认已完成。倒计时结束后执行关机；按 Esc 或下方按钮可取消。</p>
+    <button class="shutdown-cancel" id="shutdownCancel" type="button">取消关机</button>
+  </div>
+  <div class="shutdown-marquee shutdown-marquee-bottom">
+    <div class="shutdown-track"><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span></div>
   </div>
 </div>
 
@@ -4051,6 +4144,11 @@ let customVoice = null;
 let security = { enabled: false, super: null, subjects: {}, policies: { assign: true, edit: true, archive: true, settings: true, data: true, mic: true } };
 let settingsSuperAuthed = false;
 let securityPageAuthed = false;
+let shutdownToken = '';
+let shutdownTimer = null;
+let shutdownRemaining = 10;
+let shutdownActive = false;
+const moreHold = { active: false, start: 0, timer: 0, triggered: false, suppressClick: false };
 let passwordResolve = null;
 
 /* 数据文件（不使用任何浏览器存储） */
@@ -6223,6 +6321,7 @@ async function initServerMode() {
     const nextToday = state.date || today;
     const nextItems = dayData ? sanitizeItems(dayData.items) : [];
     serverMode = true;
+    shutdownToken = String(state.shutdownToken || '');
     today = nextToday;
     items = nextItems;
     configSource = '同级目录';
@@ -7077,6 +7176,119 @@ function syncSwitchStates() {
     input.style.setProperty('--switch-knob', on ? '#ffffff' : '#8c998e');
     input.style.background = on ? 'rgba(10,132,255,.48)' : '';
   });
+}
+
+function resetMoreHoldVisual() {
+  const btn = $('#moreBtn');
+  if (btn) btn.classList.remove('is-holding');
+  const circle = document.querySelector('#moreHoldRing circle');
+  if (circle) circle.style.strokeDashoffset = '100';
+}
+
+function startMoreHold(event) {
+  if (!prefs.experimental || shutdownActive) return;
+  if ($('#moreMenu') && $('#moreMenu').classList.contains('is-open')) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  moreHold.active = true;
+  moreHold.start = performance.now();
+  moreHold.triggered = false;
+  moreHold.suppressClick = false;
+  try { event.currentTarget.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+  moreHold.timer = setInterval(tickMoreHold, 50);
+}
+
+function tickMoreHold() {
+  if (!moreHold.active) return;
+  const elapsed = performance.now() - moreHold.start;
+  const btn = $('#moreBtn');
+  const circle = document.querySelector('#moreHoldRing circle');
+  if (elapsed >= 5000 && btn) {
+    btn.classList.add('is-holding');
+    if (circle) circle.style.strokeDashoffset = String(100 - Math.min(100, elapsed / 100));
+  }
+  if (elapsed >= 10000) {
+    moreHold.triggered = true;
+    moreHold.active = false;
+    moreHold.suppressClick = true;
+    clearInterval(moreHold.timer);
+    startShutdownSequence();
+    return;
+  }
+}
+
+function endMoreHold() {
+  if (!moreHold.active) return;
+  const elapsed = performance.now() - moreHold.start;
+  moreHold.active = false;
+  clearInterval(moreHold.timer);
+  if (elapsed >= 5000) moreHold.suppressClick = true;
+  resetMoreHoldVisual();
+}
+
+function startShutdownSequence() {
+  if (shutdownActive) return;
+  shutdownActive = true;
+  closeMoreMenu();
+  resetMoreHoldVisual();
+  shutdownRemaining = 10;
+  const overlay = $('#shutdownOverlay');
+  const count = $('#shutdownCount');
+  const mode = $('#shutdownMode');
+  if (count) count.textContent = '10';
+  if (mode) {
+    mode.textContent = serverMode && shutdownToken
+      ? '本地服务已连接 · 倒计时结束将执行关机'
+      : '演示模式：未连接本地服务，不会执行关机';
+  }
+  if (overlay) {
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+  document.body.classList.add('shutdown-open');
+  shutdownTimer = setInterval(() => {
+    shutdownRemaining -= 1;
+    if (count) count.textContent = String(Math.max(0, shutdownRemaining));
+    if (shutdownRemaining <= 0) {
+      clearInterval(shutdownTimer);
+      shutdownTimer = null;
+      executeShutdown();
+    }
+  }, 1000);
+}
+
+function closeShutdownOverlay() {
+  if (shutdownTimer) clearInterval(shutdownTimer);
+  shutdownTimer = null;
+  shutdownActive = false;
+  const overlay = $('#shutdownOverlay');
+  if (overlay) {
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  document.body.classList.remove('shutdown-open');
+  resetMoreHoldVisual();
+}
+
+async function executeShutdown() {
+  const mode = $('#shutdownMode');
+  if (!serverMode || !shutdownToken) {
+    if (mode) mode.textContent = '演示结束 · 未执行关机';
+    setTimeout(closeShutdownOverlay, 2600);
+    return;
+  }
+  if (mode) mode.textContent = '正在执行关机…';
+  try {
+    const response = await fetch('/api/shutdown', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: shutdownToken })
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (mode) mode.textContent = '关机指令已发送…';
+  } catch (e) {
+    if (mode) mode.textContent = '关机请求失败：' + (e.message || '本地服务无响应');
+    setTimeout(closeShutdownOverlay, 4200);
+  }
 }
 
 function applyExperimental() {
@@ -7984,8 +8196,15 @@ function bindEvents() {
   }
   $('#moreBtn').addEventListener('click', event => {
     event.stopPropagation();
+    if (moreHold.suppressClick) { moreHold.suppressClick = false; return; }
     toggleMoreMenu();
   });
+  $('#moreBtn').addEventListener('pointerdown', startMoreHold);
+  $('#moreBtn').addEventListener('pointerup', endMoreHold);
+  $('#moreBtn').addEventListener('pointercancel', endMoreHold);
+  $('#moreBtn').addEventListener('contextmenu', event => { if (prefs.experimental) event.preventDefault(); });
+  window.addEventListener('pointerup', endMoreHold);
+  $('#shutdownCancel').addEventListener('click', closeShutdownOverlay);
   $('#hideCursorBtn').addEventListener('click', () => {
     prefs.hideCursor = !prefs.hideCursor;
     savePrefs();
@@ -8258,6 +8477,11 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && shutdownActive) {
+      event.preventDefault();
+      closeShutdownOverlay();
+      return;
+    }
     const openModals = $$('.modal-backdrop.is-open');
     if (event.key === 'Escape' && !openModals.length && $('#moreMenu') && $('#moreMenu').classList.contains('is-open')) {
       event.preventDefault();

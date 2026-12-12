@@ -886,6 +886,11 @@ let customVoice = null;
 let security = { enabled: false, super: null, subjects: {}, policies: { assign: true, edit: true, archive: true, settings: true, data: true, mic: true } };
 let settingsSuperAuthed = false;
 let securityPageAuthed = false;
+let shutdownToken = '';
+let shutdownTimer = null;
+let shutdownRemaining = 10;
+let shutdownActive = false;
+const moreHold = { active: false, start: 0, timer: 0, triggered: false, suppressClick: false };
 let passwordResolve = null;
 
 /* 数据文件（不使用任何浏览器存储） */
@@ -3058,6 +3063,7 @@ async function initServerMode() {
     const nextToday = state.date || today;
     const nextItems = dayData ? sanitizeItems(dayData.items) : [];
     serverMode = true;
+    shutdownToken = String(state.shutdownToken || '');
     today = nextToday;
     items = nextItems;
     configSource = '同级目录';
@@ -3912,6 +3918,119 @@ function syncSwitchStates() {
     input.style.setProperty('--switch-knob', on ? '#ffffff' : '#8c998e');
     input.style.background = on ? 'rgba(10,132,255,.48)' : '';
   });
+}
+
+function resetMoreHoldVisual() {
+  const btn = $('#moreBtn');
+  if (btn) btn.classList.remove('is-holding');
+  const circle = document.querySelector('#moreHoldRing circle');
+  if (circle) circle.style.strokeDashoffset = '100';
+}
+
+function startMoreHold(event) {
+  if (!prefs.experimental || shutdownActive) return;
+  if ($('#moreMenu') && $('#moreMenu').classList.contains('is-open')) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  moreHold.active = true;
+  moreHold.start = performance.now();
+  moreHold.triggered = false;
+  moreHold.suppressClick = false;
+  try { event.currentTarget.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+  moreHold.timer = setInterval(tickMoreHold, 50);
+}
+
+function tickMoreHold() {
+  if (!moreHold.active) return;
+  const elapsed = performance.now() - moreHold.start;
+  const btn = $('#moreBtn');
+  const circle = document.querySelector('#moreHoldRing circle');
+  if (elapsed >= 5000 && btn) {
+    btn.classList.add('is-holding');
+    if (circle) circle.style.strokeDashoffset = String(100 - Math.min(100, elapsed / 100));
+  }
+  if (elapsed >= 10000) {
+    moreHold.triggered = true;
+    moreHold.active = false;
+    moreHold.suppressClick = true;
+    clearInterval(moreHold.timer);
+    startShutdownSequence();
+    return;
+  }
+}
+
+function endMoreHold() {
+  if (!moreHold.active) return;
+  const elapsed = performance.now() - moreHold.start;
+  moreHold.active = false;
+  clearInterval(moreHold.timer);
+  if (elapsed >= 5000) moreHold.suppressClick = true;
+  resetMoreHoldVisual();
+}
+
+function startShutdownSequence() {
+  if (shutdownActive) return;
+  shutdownActive = true;
+  closeMoreMenu();
+  resetMoreHoldVisual();
+  shutdownRemaining = 10;
+  const overlay = $('#shutdownOverlay');
+  const count = $('#shutdownCount');
+  const mode = $('#shutdownMode');
+  if (count) count.textContent = '10';
+  if (mode) {
+    mode.textContent = serverMode && shutdownToken
+      ? '本地服务已连接 · 倒计时结束将执行关机'
+      : '演示模式：未连接本地服务，不会执行关机';
+  }
+  if (overlay) {
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+  document.body.classList.add('shutdown-open');
+  shutdownTimer = setInterval(() => {
+    shutdownRemaining -= 1;
+    if (count) count.textContent = String(Math.max(0, shutdownRemaining));
+    if (shutdownRemaining <= 0) {
+      clearInterval(shutdownTimer);
+      shutdownTimer = null;
+      executeShutdown();
+    }
+  }, 1000);
+}
+
+function closeShutdownOverlay() {
+  if (shutdownTimer) clearInterval(shutdownTimer);
+  shutdownTimer = null;
+  shutdownActive = false;
+  const overlay = $('#shutdownOverlay');
+  if (overlay) {
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  document.body.classList.remove('shutdown-open');
+  resetMoreHoldVisual();
+}
+
+async function executeShutdown() {
+  const mode = $('#shutdownMode');
+  if (!serverMode || !shutdownToken) {
+    if (mode) mode.textContent = '演示结束 · 未执行关机';
+    setTimeout(closeShutdownOverlay, 2600);
+    return;
+  }
+  if (mode) mode.textContent = '正在执行关机…';
+  try {
+    const response = await fetch('/api/shutdown', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: shutdownToken })
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (mode) mode.textContent = '关机指令已发送…';
+  } catch (e) {
+    if (mode) mode.textContent = '关机请求失败：' + (e.message || '本地服务无响应');
+    setTimeout(closeShutdownOverlay, 4200);
+  }
 }
 
 function applyExperimental() {
@@ -4819,8 +4938,15 @@ function bindEvents() {
   }
   $('#moreBtn').addEventListener('click', event => {
     event.stopPropagation();
+    if (moreHold.suppressClick) { moreHold.suppressClick = false; return; }
     toggleMoreMenu();
   });
+  $('#moreBtn').addEventListener('pointerdown', startMoreHold);
+  $('#moreBtn').addEventListener('pointerup', endMoreHold);
+  $('#moreBtn').addEventListener('pointercancel', endMoreHold);
+  $('#moreBtn').addEventListener('contextmenu', event => { if (prefs.experimental) event.preventDefault(); });
+  window.addEventListener('pointerup', endMoreHold);
+  $('#shutdownCancel').addEventListener('click', closeShutdownOverlay);
   $('#hideCursorBtn').addEventListener('click', () => {
     prefs.hideCursor = !prefs.hideCursor;
     savePrefs();
@@ -5093,6 +5219,11 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && shutdownActive) {
+      event.preventDefault();
+      closeShutdownOverlay();
+      return;
+    }
     const openModals = $$('.modal-backdrop.is-open');
     if (event.key === 'Escape' && !openModals.length && $('#moreMenu') && $('#moreMenu').classList.contains('is-open')) {
       event.preventDefault();

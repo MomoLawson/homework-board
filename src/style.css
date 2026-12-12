@@ -2182,3 +2182,75 @@ body.theme-light .switch.is-on{background:rgba(10,132,255,.40)!important;}
 
 /* 开关位置改用 CSS 变量，兼容原生 :checked 不重绘的浏览器 */
 .switch::after{left:calc(3px + var(--switch-on,0) * 18px)!important;background:var(--switch-knob,#8c998e)!important;}
+
+/* ============================================================
+   实验性隐藏关机手势 / 跑马灯倒计时
+   ============================================================ */
+.more-toggle{position:relative;}
+.more-dots,.more-power{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .42s var(--spring),transform .42s var(--spring);}
+.more-power{opacity:0;transform:scale(.35) rotate(-25deg);width:21px;height:21px;margin:auto;}
+.more-power path{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.more-hold-ring{position:absolute;inset:-6px;width:58px;height:58px;transform:rotate(-90deg);opacity:0;pointer-events:none;transition:opacity .3s ease;}
+.more-hold-ring circle{fill:none;stroke:#ff6258;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;filter:drop-shadow(0 0 5px rgba(255,80,70,.55));}
+.more-toggle.is-holding{border-color:rgba(255,105,92,.62)!important;background:rgba(255,69,58,.18)!important;color:#ffb2ac!important;box-shadow:0 0 0 1px rgba(255,90,80,.20) inset,0 0 26px rgba(255,60,50,.22)!important;}
+.more-toggle.is-holding .more-dots{opacity:0;transform:scale(.35);}
+.more-toggle.is-holding .more-power{opacity:1;transform:scale(1) rotate(0);}
+.more-toggle.is-holding .more-hold-ring{opacity:1;}
+.more-toggle.is-holding{animation:holdBreathe 1.1s ease-in-out infinite;}
+@keyframes holdBreathe{0%,100%{box-shadow:0 0 0 1px rgba(255,90,80,.20) inset,0 0 20px rgba(255,60,50,.18);}50%{box-shadow:0 0 0 1px rgba(255,90,80,.30) inset,0 0 34px rgba(255,60,50,.34);}}
+
+.shutdown-overlay{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(5,5,9,.86);
+  backdrop-filter:blur(34px) saturate(140%);
+  -webkit-backdrop-filter:blur(34px) saturate(140%);
+  opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s ease;
+}
+.shutdown-overlay.is-open{opacity:1;visibility:visible;}
+.shutdown-panel{
+  position:relative;z-index:2;text-align:center;
+  width:min(620px,calc(100vw - 40px));padding:52px 44px 42px;
+  border:1px solid rgba(255,255,255,.14);border-radius:28px;
+  background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025) 46%,rgba(255,70,60,.06));
+  box-shadow:0 35px 120px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.30);
+}
+.shutdown-kicker{font-family:var(--font-mono);font-size:9px;letter-spacing:.30em;color:#ff9b92;}
+.shutdown-count{
+  font-family:var(--font-mono);font-size:clamp(110px,16vw,190px);line-height:.92;font-weight:600;
+  letter-spacing:-.07em;margin:15px 0 8px;
+  background:linear-gradient(100deg,#fff 10%,#ffb2a9 42%,#ff554a 70%,#fff 96%);
+  background-size:240% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shutdownCountSweep 2.4s linear infinite;
+  text-shadow:0 0 40px rgba(255,70,60,.18);
+}
+@keyframes shutdownCountSweep{to{background-position:-240% 0;}}
+.shutdown-mode{font-size:12px;color:#ffd2cd;letter-spacing:.06em;}
+.shutdown-warning{margin:12px auto 0;max-width:420px;font-size:10.5px;line-height:1.7;color:rgba(255,230,226,.55);}
+.shutdown-cancel{
+  appearance:none;margin-top:22px;height:38px;padding:0 22px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11px;cursor:pointer;transition:.2s;
+}
+.shutdown-cancel:hover{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.4);}
+.shutdown-cancel:active{transform:scale(.96);}
+.shutdown-marquee{
+  position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;
+  padding:12px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.025);
+}
+.shutdown-marquee-top{top:0;}
+.shutdown-marquee-bottom{bottom:0;}
+.shutdown-track{
+  display:inline-flex;white-space:nowrap;width:max-content;
+  animation:shutdownMarquee 14s linear infinite;
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.20em;color:rgba(255,190,182,.55);
+}
+.shutdown-track span{padding-right:36px;}
+@keyframes shutdownMarquee{from{transform:translateX(0);}to{transform:translateX(-50%);}}
+body.shutdown-open{overflow:hidden;}
+body.shutdown-open .more-toggle{pointer-events:none;}
+@media (prefers-reduced-motion:reduce){
+  .shutdown-count,.shutdown-track,.more-toggle.is-holding{animation:none!important;}
+}
