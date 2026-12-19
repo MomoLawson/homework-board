@@ -5326,7 +5326,9 @@ function updateSessionProgress(now) {
   if (!wrap) return;
   const kickerEl = $('#spKicker');
   if (kickerEl) kickerEl.textContent = config.ui.evening_kicker || '晚自习';
+  const ciAll = classIslandNow(now);
   if (isWeekendDate(now)) {
+    if (ciAll && ciAll.active) { paintClassIslandProgress(ciAll); return; }
     const weekend = config.calendar.weekend;
     const start = toMin(weekend.start);
     const end = toMin(weekend.end);
@@ -5407,20 +5409,9 @@ function updateSessionProgress(now) {
     }
   }
 
-  const ci = mode === 'is-off' ? classIslandNow(now) : null;
-  if (ci) {
-    wrap.className = 'session-progress ' + (ci.mode || '');
-    if (kickerEl) kickerEl.textContent = 'CURRENT CLASS · ' + (ci.kicker || '当前课程');
-    nameEl.textContent = ci.name;
-    timeEl.textContent = ci.range;
-    fill.style.width = (ci.pct * 100).toFixed(2) + '%';
-    thumb.style.left = (ci.pct * 100).toFixed(2) + '%';
-    status.textContent = ci.status;
-    nextEl.textContent = ci.next || '';
-    if (ci.mode === 'is-break' && micOn) {
-      stopMic();
-      toast('课间已自动关闭分贝计');
-    }
+  const ci = mode === 'is-off' ? ciAll : null;
+  if (ci && ci.status !== '课程已结束') {
+    paintClassIslandProgress(ci);
     return;
   }
 
@@ -6189,46 +6180,103 @@ function classIslandClock(value) {
   return h * 60 + min;
 }
 
-function sanitizeClassIslandSchedule(raw) {
-  if (!isObj(raw) || !isObj(raw.days)) return null;
-  const days = {};
-  let total = 0;
-  for (const [wd, list] of Object.entries(raw.days)) {
-    if (!Array.isArray(list)) continue;
-    const day = Number(wd);
-    if (!Number.isInteger(day) || day < 0 || day > 6) continue;
-    const clean = [];
-    for (const entry of list) {
-      if (!isObj(entry) || !isTime(entry.start) || !isTime(entry.end)) continue;
-      if (toMin(entry.end) <= toMin(entry.start)) continue;
-      const kind = entry.kind === 'break' ? 'break' : 'class';
-      clean.push({
-        name: String(entry.name || (kind === 'break' ? '课间' : '课程')).slice(0, 40),
-        start: entry.start,
-        end: entry.end,
-        kind
-      });
-      if (kind === 'class') total++;
-    }
-    clean.sort((a, b) => toMin(a.start) - toMin(b.start));
-    if (clean.length) days[String(day)] = clean;
+const CLASSISLAND_GLOBAL_GROUP = '00000000-0000-0000-0000-000000000000';
+
+function cleanClassIslandEntries(list) {
+  const out = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    if (!isObj(entry) || !isTime(entry.start) || !isTime(entry.end)) continue;
+    if (toMin(entry.end) <= toMin(entry.start)) continue;
+    const kind = entry.kind === 'break' ? 'break' : 'class';
+    out.push({
+      name: String(entry.name || (kind === 'break' ? '课间' : '课程')).slice(0, 40),
+      start: entry.start,
+      end: entry.end,
+      kind
+    });
   }
-  if (!total) return null;
-  return { days };
+  out.sort((a, b) => toMin(a.start) - toMin(b.start));
+  return out;
 }
 
-function parseClassIslandProfile(raw) {
+function sanitizeClassIslandSchedule(raw) {
+  if (!isObj(raw)) return null;
+  /* 兼容上一版解析缓存：{ days: { 1: [...] } } */
+  if (isObj(raw.days) && !Array.isArray(raw.plans)) {
+    const days = {};
+    let total = 0;
+    for (const [wd, list] of Object.entries(raw.days)) {
+      const day = Number(wd);
+      if (!Number.isInteger(day) || day < 0 || day > 6) continue;
+      const clean = cleanClassIslandEntries(list);
+      const classes = clean.filter(e => e.kind === 'class').length;
+      if (!clean.length || !classes) continue;
+      days[String(day)] = clean;
+      total += classes;
+    }
+    return total ? { days } : null;
+  }
+  if (!Array.isArray(raw.plans)) return null;
+  const plans = [];
+  for (const plan of raw.plans) {
+    if (!isObj(plan)) continue;
+    const entries = cleanClassIslandEntries(plan.entries);
+    if (!entries.length) continue;
+    const weekday = Number(plan.weekday);
+    plans.push({
+      id: String(plan.id || uid()),
+      name: String(plan.name || '课表').slice(0, 40),
+      weekday: Number.isInteger(weekday) && weekday >= 0 && weekday <= 6 ? weekday : -1,
+      weekDiv: Math.max(0, Math.round(Number(plan.weekDiv) || 0)),
+      weekTotal: Math.max(1, Math.round(Number(plan.weekTotal) || 2)),
+      group: String(plan.group || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
+      overlay: !!plan.overlay,
+      enabled: plan.enabled !== false,
+      order: Number(plan.order) || 0,
+      entries
+    });
+  }
+  if (!plans.length) return null;
+  const weekRaw = isObj(raw.week) ? raw.week : {};
+  const week = {
+    start: /^\d{4}-\d{2}-\d{2}$/.test(String(weekRaw.start || '')) ? String(weekRaw.start) : '',
+    rotation: Array.isArray(weekRaw.rotation)
+      ? weekRaw.rotation.slice(0, 12).map(v => Math.round(Number(v) || 0))
+      : [-1, -1, 0, 0, 0],
+    maxCycle: Math.round(clampNum(weekRaw.maxCycle, 2, 12, 4))
+  };
+  const ordered = {};
+  if (isObj(raw.ordered)) {
+    for (const [key, value] of Object.entries(raw.ordered)) {
+      const date = String(key).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && value) ordered[date] = String(value);
+    }
+  }
+  return {
+    profileName: String(raw.profileName || ''),
+    profileId: String(raw.profileId || ''),
+    week,
+    selectedGroup: String(raw.selectedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
+    overlayEnabled: raw.overlayEnabled !== false,
+    ordered,
+    plans
+  };
+}
+
+function parseClassIslandProfile(raw, fileName = '') {
   if (!isObj(raw)) return null;
   const layouts = raw.TimeLayouts || raw.timeLayouts;
-  const plans = raw.ClassPlans || raw.classPlans;
+  const plansRaw = raw.ClassPlans || raw.classPlans;
   const subjects = raw.Subjects || raw.subjects;
-  if (!isObj(layouts) || !isObj(plans) || !isObj(subjects)) return null;
-  const best = {};
-  for (const plan of Object.values(plans)) {
-    if (!isObj(plan) || plan.IsEnabled === false || plan.isEnabled === false) continue;
+  if (!isObj(layouts) || !isObj(plansRaw) || !isObj(subjects)) return null;
+  const plans = [];
+  let order = 0;
+  for (const [planId, plan] of Object.entries(plansRaw)) {
+    if (!isObj(plan)) continue;
+    order++;
     const rule = isObj(plan.TimeRule) ? plan.TimeRule : (isObj(plan.timeRule) ? plan.timeRule : {});
-    const wd = Number(rule.WeekDay ?? rule.weekDay);
-    if (!Number.isInteger(wd) || wd < 0 || wd > 6) continue;
+    const wdRaw = rule.WeekDay ?? rule.weekDay;
+    const wd = wdRaw == null ? -1 : Number(wdRaw);
     const layoutId = plan.TimeLayoutId || plan.timeLayoutId;
     const layout = layouts[layoutId];
     if (!isObj(layout) || !Array.isArray(layout.Layouts || layout.layouts)) continue;
@@ -6244,7 +6292,7 @@ function parseClassIslandProfile(raw) {
     }
     rawEntries.sort((a, b) => a.start - b.start);
     const classes = Array.isArray(plan.Classes) ? plan.Classes : (Array.isArray(plan.classes) ? plan.classes : []);
-    const list = [];
+    const entries = [];
     let classIdx = 0;
     for (const entry of rawEntries) {
       if (entry.type === 0) {
@@ -6252,37 +6300,127 @@ function parseClassIslandProfile(raw) {
         const subject = subjects[info.SubjectId || info.subjectId] || null;
         const disabled = info.IsEnabled === false || info.isEnabled === false;
         const subjectName = subject ? (subject.Name || subject.name || '') : '';
-        list.push({
+        entries.push({
           kind: 'class',
           name: disabled ? '空课' : (String(subjectName || '').trim() || '自习'),
           start: minToTime(entry.start),
           end: minToTime(entry.end)
         });
       } else {
-        list.push({ kind: 'break', name: '课间', start: minToTime(entry.start), end: minToTime(entry.end) });
+        entries.push({ kind: 'break', name: '课间', start: minToTime(entry.start), end: minToTime(entry.end) });
       }
     }
-    if (!list.length) continue;
-    const score = (Number(rule.WeekCountDiv ?? rule.weekCountDiv) === 0 ? 1000 : 0)
-      + list.filter(e => e.kind === 'class').length;
-    const prev = best[wd];
-    if (!prev || score > prev.score) best[wd] = { score, list };
+    if (!entries.length) continue;
+    const weekDiv = Number(rule.WeekCountDiv ?? rule.weekCountDiv ?? 0);
+    const weekTotal = Number(rule.WeekCountDivTotal ?? rule.weekCountDivTotal ?? 2);
+    plans.push({
+      id: String(planId),
+      name: String(plan.Name || plan.name || '课表').slice(0, 40),
+      weekday: Number.isInteger(wd) ? wd : -1,
+      weekDiv: Number.isFinite(weekDiv) ? Math.max(0, Math.round(weekDiv)) : 0,
+      weekTotal: Number.isFinite(weekTotal) ? Math.max(1, Math.round(weekTotal)) : 2,
+      group: String(plan.AssociatedGroup || plan.associatedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
+      overlay: !!(plan.IsOverlay ?? plan.isOverlay),
+      enabled: plan.IsEnabled !== false && plan.isEnabled !== false,
+      order,
+      entries
+    });
   }
-  const days = {};
-  let total = 0;
-  for (const [wd, entry] of Object.entries(best)) {
-    days[wd] = entry.list;
-    total += entry.list.filter(e => e.kind === 'class').length;
+  if (!plans.some(p => p.entries.some(e => e.kind === 'class'))) return null;
+
+  /* 日期指定的课表（含临时层） */
+  const ordered = {};
+  const orderedRaw = raw.OrderedSchedules || raw.orderedSchedules;
+  if (isObj(orderedRaw)) {
+    for (const [dateText, info] of Object.entries(orderedRaw)) {
+      if (!isObj(info)) continue;
+      const date = String(dateText).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const planId = info.ClassPlanId || info.classPlanId;
+      if (planId) ordered[date] = String(planId);
+    }
   }
-  return total ? { days } : null;
+  return {
+    profileName: String(raw.Name || raw.name || fileName.replace(/\.json$/i, '') || 'ClassIsland 课表'),
+    profileId: String(raw.Id || raw.id || ''),
+    week: { start: '', rotation: [-1, -1, 0, 0, 0], maxCycle: 4 },
+    selectedGroup: String(raw.SelectedClassPlanGroupId || raw.selectedClassPlanGroupId || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
+    overlayEnabled: raw.IsOverlayClassPlanEnabled === undefined ? true : !!raw.IsOverlayClassPlanEnabled,
+    ordered,
+    plans
+  };
+}
+
+function parseClassIslandSettings(raw) {
+  if (!isObj(raw)) return null;
+  if (raw.SelectedProfile === undefined && raw.SingleWeekStartTime === undefined && raw.MultiWeekRotationOffset === undefined) return null;
+  const startText = String(raw.SingleWeekStartTime || '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(startText);
+  const rotation = Array.isArray(raw.MultiWeekRotationOffset)
+    ? raw.MultiWeekRotationOffset.map(v => Math.round(Number(v) || 0))
+    : [-1, -1, 0, 0, 0];
+  return {
+    selectedProfile: String(raw.SelectedProfile || ''),
+    start: match ? `${match[1]}-${match[2]}-${match[3]}` : '',
+    rotation,
+    maxCycle: Math.round(clampNum(raw.MultiWeekRotationMaxCycle, 2, 12, 4))
+  };
+}
+
+function resolveClassIslandPlan(schedule, now) {
+  if (!isObj(schedule) || !Array.isArray(schedule.plans)) return null;
+  const dateKey = todayKey(now);
+  const ordered = isObj(schedule.ordered) ? schedule.ordered : {};
+  if (ordered[dateKey]) {
+    const forced = schedule.plans.find(p => p.id === ordered[dateKey]);
+    if (forced && (schedule.overlayEnabled || !forced.overlay)) return forced;
+  }
+  const selectedGroup = String(schedule.selectedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase();
+  const week = isObj(schedule.week) ? schedule.week : {};
+  let startMid = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(week.start || ''))) {
+    const [y, m, d] = String(week.start).split('-').map(Number);
+    startMid = new Date(y, m - 1, d).getTime();
+  }
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const elapsed = startMid == null ? 0 : Math.floor((todayMid - startMid) / (7 * 86400000));
+  const rotation = Array.isArray(week.rotation) ? week.rotation : [-1, -1, 0, 0, 0];
+  const maxCycle = Math.round(clampNum(week.maxCycle, 2, 12, 4));
+  const rank = p => (p.group === selectedGroup ? 2 : (p.group === CLASSISLAND_GLOBAL_GROUP ? 1 : 0));
+  const candidates = schedule.plans.filter(p =>
+    p.enabled !== false && !p.overlay && p.weekday === now.getDay()
+    && (p.group === CLASSISLAND_GLOBAL_GROUP || p.group === selectedGroup)
+  ).sort((a, b) => rank(b) - rank(a) || (a.order || 0) - (b.order || 0));
+  for (const plan of candidates) {
+    const total = Math.max(1, Number(plan.weekTotal) || 2);
+    if (total > maxCycle) continue;
+    if (!plan.weekDiv) return plan;
+    const offset = rotation[total] === undefined ? 0 : (Number(rotation[total]) || 0);
+    const position = (((elapsed + offset) % total) + total) % total + 1;
+    if (Number(plan.weekDiv) === position) return plan;
+  }
+  return null;
+}
+
+function classIslandEntriesFor(schedule, now) {
+  if (Array.isArray(schedule.plans)) {
+    const plan = resolveClassIslandPlan(schedule, now);
+    return plan ? { entries: plan.entries, planName: plan.name } : null;
+  }
+  if (isObj(schedule.days)) {
+    const entries = schedule.days[String(now.getDay())];
+    return Array.isArray(entries) && entries.length ? { entries, planName: '' } : null;
+  }
+  return null;
 }
 
 function classIslandNow(now) {
   if (!config || !config.classisland || !config.classisland.enabled) return null;
   const schedule = classIsland && classIsland.schedule;
-  if (!schedule || !schedule.days) return null;
-  const day = schedule.days[String(now.getDay())];
-  if (!Array.isArray(day) || !day.length) return null;
+  if (!schedule) return null;
+  const resolved = classIslandEntriesFor(schedule, now);
+  if (!resolved) return null;
+  const day = resolved.entries;
   const mins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const classes = day.filter(e => e.kind === 'class');
   const current = day.find(e => mins >= toMin(e.start) && mins < toMin(e.end));
@@ -6292,42 +6430,80 @@ function classIslandNow(now) {
     const start = toMin(current.start);
     const end = toMin(current.end);
     return {
+      active: true,
       mode: isClass ? '' : 'is-break',
       kicker: isClass ? '当前课程' : '课间',
       name: current.name,
       range: `${current.start} – ${current.end}`,
       pct: clamp((mins - start) / Math.max(1, end - start), 0, 1),
       status: isClass ? '上课中' : '课间休息',
-      next: nextClass ? `下节 · ${nextClass.name} ${nextClass.start}` : ''
+      next: nextClass ? `下节 · ${nextClass.name} ${nextClass.start}` : '',
+      planName: resolved.planName
     };
   }
   if (nextClass) {
     return {
+      active: false,
       mode: 'is-off', kicker: '课程表', name: nextClass.name,
       range: `${nextClass.start} – ${nextClass.end}`, pct: 0,
       status: '即将上课',
-      next: `还有 ${fmtWords(timestampForMinutes(toMin(nextClass.start)) - nowMs())}`
+      next: `还有 ${fmtWords(timestampForMinutes(toMin(nextClass.start)) - nowMs())}`,
+      planName: resolved.planName
     };
   }
   const lastClass = classes[classes.length - 1];
   if (lastClass) {
     return {
+      active: false,
       mode: 'is-off', kicker: '今日课程', name: '已下课',
-      range: `最后一节 ${lastClass.end}`, pct: 1, status: '课程已结束', next: ''
+      range: `最后一节 ${lastClass.end}`, pct: 1, status: '课程已结束', next: '',
+      planName: resolved.planName
     };
   }
   return null;
+}
+
+function classIslandDayCount(schedule) {
+  if (!schedule) return 0;
+  if (Array.isArray(schedule.plans)) {
+    return new Set(schedule.plans.filter(p => !p.overlay && p.weekday >= 0).map(p => p.weekday)).size;
+  }
+  return Object.keys(schedule.days || {}).length;
+}
+
+function paintClassIslandProgress(ci) {
+  const wrap = $('#sessionProgress');
+  if (!wrap || !ci) return;
+  const kickerEl = $('#spKicker');
+  wrap.className = 'session-progress ' + (ci.mode || '');
+  if (kickerEl) kickerEl.textContent = 'CURRENT CLASS · ' + (ci.kicker || '当前课程');
+  const nameEl = $('#spName');
+  const timeEl = $('#spTime');
+  const fill = $('#spFill');
+  const thumb = $('#spThumb');
+  const status = $('#spStatus');
+  const nextEl = $('#spNext');
+  if (nameEl) nameEl.textContent = ci.name;
+  if (timeEl) timeEl.textContent = ci.range;
+  if (fill) fill.style.width = (ci.pct * 100).toFixed(2) + '%';
+  if (thumb) thumb.style.left = (ci.pct * 100).toFixed(2) + '%';
+  if (status) status.textContent = ci.status;
+  if (nextEl) nextEl.textContent = ci.next || '';
+  if (ci.mode === 'is-break' && micOn) {
+    stopMic();
+    toast('课间已自动关闭分贝计');
+  }
 }
 
 function renderClassIslandStatus() {
   const el = $('#classIslandStatus');
   if (!el) return;
   if (classIsland.schedule) {
-    const days = Object.keys(classIsland.schedule.days || {}).length;
+    const days = classIslandDayCount(classIsland.schedule);
     const when = classIsland.updatedAt ? new Date(classIsland.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '';
-    el.textContent = `已解析：${classIsland.profileName || 'ClassIsland 课表'} · ${days} 天课表${classIsland.folder ? ' · 文件夹 ' + classIsland.folder : ''}${when ? ' · ' + when : ''}`;
+    el.textContent = `已解析：${classIsland.profileName || 'ClassIsland 课表'} · ${days} 天有课表${classIsland.folder ? ' · 文件夹 ' + classIsland.folder : ''}${when ? ' · ' + when : ''}`;
   } else {
-    el.textContent = '未配置。选择 ClassIsland 的数据文件夹（含 Profiles 子文件夹）后会自动解析时间表和课程表。';
+    el.textContent = '未配置。选择 ClassIsland 的数据文件夹（含 data/Profiles 或 Profiles 子文件夹）后会自动解析时间表和课程表。';
   }
 }
 
@@ -6338,36 +6514,59 @@ async function importClassIslandFolder(fileList) {
   if (!files.length) { toast('这个文件夹里没有可用的 ClassIsland JSON'); return; }
   const profiles = [];
   const pieces = { Subjects: null, TimeLayouts: null, ClassPlans: null };
+  let settingsInfo = null;
   for (const file of files) {
     let raw;
     try { raw = parseJsonLoose(await readFileText(file)); } catch (e) { continue; }
     if (!isObj(raw)) continue;
+    const parsedSettings = parseClassIslandSettings(raw);
+    if (parsedSettings) { settingsInfo = settingsInfo || parsedSettings; continue; }
     const hasLayouts = isObj(raw.TimeLayouts) || isObj(raw.timeLayouts);
     const hasPlans = isObj(raw.ClassPlans) || isObj(raw.classPlans);
     if (hasLayouts && hasPlans) {
-      profiles.push({ raw, name: String(raw.Name || raw.name || file.name.replace(/\.json$/i, '')), path: file.webkitRelativePath || file.name });
-    } else if (isObj(raw.TimeLayouts) || isObj(raw.timeLayouts)) {
+      profiles.push({
+        raw,
+        name: String(raw.Name || raw.name || file.name.replace(/\.json$/i, '')),
+        fileName: String(file.name || ''),
+        path: String(file.webkitRelativePath || file.name || '')
+      });
+    } else if (hasLayouts) {
       pieces.TimeLayouts = raw.TimeLayouts || raw.timeLayouts;
-    } else if (isObj(raw.ClassPlans) || isObj(raw.classPlans)) {
+    } else if (hasPlans) {
       pieces.ClassPlans = raw.ClassPlans || raw.classPlans;
     } else if (isObj(raw.Subjects) || isObj(raw.subjects)) {
       pieces.Subjects = raw.Subjects || raw.subjects;
     }
   }
   if (!profiles.length && pieces.TimeLayouts && pieces.ClassPlans && pieces.Subjects) {
-    profiles.push({ raw: { TimeLayouts: pieces.TimeLayouts, ClassPlans: pieces.ClassPlans, Subjects: pieces.Subjects }, name: '拆分的 ClassIsland 档案', path: '' });
+    profiles.push({
+      raw: { TimeLayouts: pieces.TimeLayouts, ClassPlans: pieces.ClassPlans, Subjects: pieces.Subjects },
+      name: '拆分的 ClassIsland 档案', fileName: '', path: ''
+    });
   }
   let chosen = null;
-  let chosenName = '';
-  let chosenFolder = '';
-  for (const profile of profiles) {
-    const parsed = parseClassIslandProfile(profile.raw);
-    if (!parsed) continue;
-    const count = Object.values(parsed.days).reduce((sum, list) => sum + list.filter(e => e.kind === 'class').length, 0);
-    if (!chosen || count > chosen.count) {
-      chosen = { schedule: parsed, count };
-      chosenName = profile.name;
-      chosenFolder = profile.path && profile.path.includes('/') ? profile.path.split('/')[0] : '';
+  if (settingsInfo && settingsInfo.selectedProfile) {
+    const selected = settingsInfo.selectedProfile.toLowerCase();
+    const matching = profiles.filter(profile =>
+      profile.fileName.toLowerCase() === selected || profile.path.toLowerCase().endsWith('/' + selected)
+    );
+    matching.sort((a, b) => {
+      const ap = a.path.toLowerCase().includes('/profiles/') ? 0 : 1;
+      const bp = b.path.toLowerCase().includes('/profiles/') ? 0 : 1;
+      return ap - bp || a.path.split('/').length - b.path.split('/').length;
+    });
+    const wanted = matching[0];
+    if (wanted) {
+      const parsed = parseClassIslandProfile(wanted.raw, wanted.fileName);
+      if (parsed) chosen = { parsed, profile: wanted, count: 1 };
+    }
+  }
+  if (!chosen) {
+    for (const profile of profiles) {
+      const parsed = parseClassIslandProfile(profile.raw, profile.fileName);
+      if (!parsed) continue;
+      const count = parsed.plans.reduce((sum, plan) => sum + plan.entries.filter(e => e.kind === 'class').length, 0);
+      if (!chosen || count > chosen.count) chosen = { parsed, profile, count };
     }
   }
   if (!chosen) {
@@ -6375,10 +6574,20 @@ async function importClassIslandFolder(fileList) {
     toast('没有找到包含 TimeLayouts / ClassPlans 的 ClassIsland 课表 JSON', { duration: 5200 });
     return;
   }
+  const schedule = chosen.parsed;
+  schedule.profileName = chosen.profile.name;
+  if (settingsInfo) {
+    schedule.week = {
+      start: settingsInfo.start || '',
+      rotation: settingsInfo.rotation,
+      maxCycle: settingsInfo.maxCycle
+    };
+  }
+  const folder = chosen.profile.path && chosen.profile.path.includes('/') ? chosen.profile.path.split('/')[0] : '';
   classIsland = {
-    schedule: sanitizeClassIslandSchedule(chosen.schedule),
-    folder: chosenFolder,
-    profileName: chosenName,
+    schedule: sanitizeClassIslandSchedule(schedule),
+    folder,
+    profileName: chosen.profile.name,
     updatedAt: Date.now(),
     error: ''
   };
@@ -6390,7 +6599,7 @@ async function importClassIslandFolder(fileList) {
   renderClassIslandStatus();
   const switchEl = $('#setClassIslandEnabled');
   if (switchEl) { switchEl.checked = true; syncSwitchStates(); }
-  toast(`ClassIsland 课表已解析：${Object.keys(classIsland.schedule.days).length} 天`);
+  toast(`ClassIsland 课表已解析：${classIslandDayCount(classIsland.schedule)} 天有课表`);
 }
 
 /* ============================================================
@@ -10269,6 +10478,7 @@ function init() {
     get config() { return config; },
     get items() { return items; },
     get prefs() { return prefs; },
+    get classIsland() { return classIsland; },
     get security() { return security; },
     parseYaml,
     toYaml,
