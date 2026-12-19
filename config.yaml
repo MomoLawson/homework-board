@@ -101,6 +101,8 @@ listening:
   speeds: [0.75, 1, 1.25, 1.5, 2]
   default_rate: 1
   default_volume: 1
+  # 听力自动播放前多少秒开始提醒并倒计时
+  reminder_seconds: 60
 
 # 时钟校准：不响铃，只把本机时间对齐学校铃声
 # 电脑比铃声快 10 秒 -> 填 -10；电脑比铃声慢 10 秒 -> 填 10
@@ -111,7 +113,19 @@ bell:
 blacklist:
   enabled: true
   words: []              # 每行一个词；可在设置里编辑
+  exclude: []            # 排除词：包含这些写法的内容即使命中禁用词也放行
   message: "作业内容包含禁用词：{words}"
+
+# 通知 / 定时提醒 / 定时答案（也可以在设置 → 通知与课表中编辑）
+notices:
+  default_seconds: 10    # 普通通知显示时长（秒）
+  reminders: []          # [{ id, time, text, countdown, lead, enabled }]
+  answers: []            # [{ id, time, text, image, duration, enabled }]
+
+# ClassIsland 课表：开启并在设置里选择 ClassIsland 数据文件夹后，
+# 顶栏在晚自习开始前也会显示当前课程。
+classisland:
+  enabled: false
 
 # 预测参数
 prediction:
@@ -219,4 +233,3 @@ calendar:
     label: "早间练习"          # 周六显示的名称
     start: "07:20"
     end: "08:30"
-

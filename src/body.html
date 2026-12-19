@@ -83,6 +83,14 @@
   </button>
   <div class="sound-readout"><span id="dbValue">--</span><small>dB</small></div>
   <div class="sound-meter"><div class="sound-meter-fill" id="soundBarFill"></div><span class="sound-threshold" id="soundThreshold"></span></div>
+  <div class="dock-tools">
+    <button class="dock-tool" id="seewoBoardBtn" type="button" title="打开希沃白板" aria-label="打开希沃白板">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 10l3 2-3 2M12 14h5"/></svg>
+    </button>
+    <button class="dock-tool" id="seewoCamBtn" type="button" title="打开希沃视频展台" aria-label="打开希沃视频展台">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11a1 1 0 0 1 1 1v1.2l4-2.2v10l-4-2.2V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="9" cy="12" r="2"/></svg>
+    </button>
+  </div>
 </div>
 
 <div class="more-dock" id="moreDock">
@@ -92,18 +100,16 @@
     <svg class="more-hold-ring" id="moreHoldRing" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" pathLength="100"></circle></svg>
   </button>
   <div class="more-menu" id="moreMenu" aria-hidden="true">
-    <div class="more-head"><span>MORE · 更多</span><b>显示与外观</b></div>
-    <button class="more-item" id="hideCursorBtn" type="button"><span>隐藏鼠标</span><i class="state">关闭</i></button>
-    <button class="more-item" id="subjectViewBtn" type="button"><span>按学科分类</span><i class="state">关闭</i></button>
-    <div class="more-sep"></div>
-    <div class="more-label">深浅色模式</div>
-    <div class="theme-grid">
+    <button class="more-chip" id="hideCursorBtn" type="button" title="隐藏鼠标"><span>隐藏鼠标</span></button>
+    <button class="more-chip" id="subjectViewBtn" type="button" title="按学科分类显示"><span>按学科分类</span></button>
+    <button class="more-chip" id="notifyOpenBtn" type="button" title="发布通知"><span>发布通知</span></button>
+    <span class="more-divider" aria-hidden="true"></span>
+    <div class="more-themes" role="group" aria-label="主题">
       <button class="theme-option" data-theme="light" type="button">浅色</button>
       <button class="theme-option" data-theme="dark" type="button">深色</button>
       <button class="theme-option" data-theme="system" type="button">跟随系统</button>
       <button class="theme-option" data-theme="sunrise" type="button">日出日落</button>
     </div>
-    <p class="more-note">日出日落按 06:30–18:30 近似判断，不联网。</p>
   </div>
 </div>
 
@@ -231,6 +237,7 @@
     <div class="settings-tabs" role="tablist" aria-label="设置分类">
       <button class="settings-tab is-active" data-tab="basic" role="tab" aria-selected="true">班级与节次</button>
       <button class="settings-tab" data-tab="sound" role="tab" aria-selected="false">分贝与提醒</button>
+      <button class="settings-tab" data-tab="notify" role="tab" aria-selected="false">通知与课表</button>
       <button class="settings-tab" data-tab="data" role="tab" aria-selected="false">配置与数据</button>
       <button class="settings-tab" data-tab="experimental" role="tab" aria-selected="false">实验</button>
       <button class="settings-tab" data-tab="security" role="tab" aria-selected="false">安全</button>
@@ -266,6 +273,45 @@
         <div class="session-editor" id="sessionEditor"></div>
         <label class="input inline-input"><span>最后一节默认提前</span><input id="setAdvance" type="number" min="0" max="120" inputmode="numeric"><span>分钟收</span></label>
         <p class="hint-line">收作业时间 = 该节结束时间；最后一节 = 结束时间 − 提前分钟数。</p>
+      </section>
+
+      <section class="sect">
+        <h3>ClassIsland 课表</h3>
+        <label class="switch-row"><span>读取 ClassIsland 课表并在顶栏显示当前课程</span><input type="checkbox" class="switch" id="setClassIslandEnabled"></label>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn" id="classIslandPickBtn" type="button">选择 ClassIsland 文件夹</button>
+        </div>
+        <p class="hint-line" id="classIslandStatus">未配置。选择 ClassIsland 的数据文件夹（含 Profiles 子文件夹）后会自动解析时间表和课程表。</p>
+      </section>
+      </div>
+
+      <div class="settings-pane" data-pane="notify">
+      <section class="sect">
+        <h3>发布通知</h3>
+        <p class="hint-line">通知会显示在页面顶部；也可以点右下角「…」→「发布通知」。</p>
+        <div class="btn-row">
+          <button class="btn" id="settingsNotifyBtn" type="button">写一条通知…</button>
+        </div>
+      </section>
+
+      <section class="sect">
+        <h3>听力自动提醒</h3>
+        <label class="input inline-input"><span>自动播放前</span><input id="setListenReminder" type="number" min="5" max="600" inputmode="numeric"><span>秒提醒并倒计时</span></label>
+        <p class="hint-line">提醒文案为「即将播放听力，请做好准备。即将播放：文件名」，到点后自动开始播放。</p>
+      </section>
+
+      <section class="sect">
+        <h3>定时提醒</h3>
+        <p class="hint-line">每天到点弹出通知，可自定文案，并可选择是否提前显示倒计时。</p>
+        <div class="schedule-editor" id="reminderEditor"></div>
+        <button class="add-row-btn" id="addReminderBtn" type="button">＋ 添加定时提醒</button>
+      </section>
+
+      <section class="sect">
+        <h3>定时答案</h3>
+        <p class="hint-line">到点显示答案，可填文字、上传图片（图片会自动压缩后随数据保存）。</p>
+        <div class="schedule-editor" id="answerEditor"></div>
+        <button class="add-row-btn" id="addAnswerBtn" type="button">＋ 添加定时答案</button>
       </section>
       </div>
 
@@ -313,7 +359,10 @@
         <label class="input"><span>禁用词（每行一个，不区分大小写）</span>
           <textarea id="setBlacklistWords" rows="4" placeholder="每行一个词"></textarea>
         </label>
-        <p class="hint-line">提交或修改作业时会检查；命中后不写入数据。</p>
+        <label class="input" style="margin-top:10px"><span>排除词（每行一个；包含排除词的写法可以正常输入）</span>
+          <textarea id="setBlacklistExclude" rows="3" placeholder="例如：禁用词是「操」，排除词填「操场」「操作」"></textarea>
+        </label>
+        <p class="hint-line">提交或修改作业时会检查；命中禁用词且不在排除词内时，不写入数据。</p>
       </section>
 
       <section class="sect">
@@ -339,15 +388,25 @@
           <h3>界面实验</h3>
           <label class="switch-row"><span>Liquid Glass 界面</span><input type="checkbox" class="switch" id="setExperimentalGlass"></label>
           <p class="hint-line">玻璃质感、液体背景光场、动态高光、悬浮折射和弹性交互。可能增加大屏 GPU 占用；关闭后立即恢复标准界面。</p>
+          <label class="switch-row"><span>更多动画效果</span><input type="checkbox" class="switch" id="setExperimentalMoreAnim"></label>
+          <p class="hint-line">为作业卡、通知等增加进场和悬浮动画；会让大屏渲染更忙，配置较弱的电脑建议关闭。</p>
+          <label class="switch-row"><span>减弱动画效果</span><input type="checkbox" class="switch" id="setExperimentalReduceAnim"></label>
+          <p class="hint-line">几乎关闭所有过渡动画，适合晕动敏感或需要极致响应速度的场景；与「更多动画」同时开启时以减弱为准。</p>
+          <label class="switch-row"><span>按学科分类动态字号</span><input type="checkbox" class="switch" id="setExperimentalDynamicFont"></label>
+          <p class="hint-line">根据每栏作业数量自动计算字号，尽量在一屏内完整显示。</p>
         </section>
 
         <section class="sect">
           <h3>隐藏操作实验</h3>
           <label class="switch-row"><span>长按 10 秒关机手势</span><input type="checkbox" class="switch" id="setExperimentalShutdown"></label>
           <p class="hint-line">开启后，长按右下角圆形「…」按钮 10 秒：第 5 秒变为电源图标并显示进度，第 10 秒进入跑马灯倒计时。仅通过本地服务启动时才会真正关机；直接打开 HTML 只演示，不会关机。</p>
+          <label class="switch-row"><span>禁用右键菜单</span><input type="checkbox" class="switch" id="setExperimentalNoContext"></label>
+          <p class="hint-line">在页面空白、卡片、按钮上禁用浏览器右键菜单；输入框内仍保留右键粘贴。</p>
+          <label class="switch-row"><span>到点自动标记已收</span><input type="checkbox" class="switch" id="setExperimentalAutoDone"></label>
+          <p class="hint-line">收作业时间一到，自动把该批作业列入已收，并在顶部提示「收&lt;学科&gt;&lt;作业&gt;」。只对开启后到点的作业生效。</p>
         </section>
 
-        <p class="hint-line">两个实验功能互相独立：可以只开 Liquid Glass、只开长按关机，或两个都开。</p>
+        <p class="hint-line">所有实验功能互相独立，可任意组合开启。</p>
       </div>
 
       <div class="settings-pane" data-pane="security">
@@ -391,6 +450,36 @@
       <span class="settings-error" id="settingsError"></span>
       <button class="btn" data-close="settingsModal">关闭（已自动保存）</button>
       <button class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+    </footer>
+  </section>
+</div>
+
+<!-- ======================= 发布通知 ======================= -->
+<div class="modal-backdrop" id="noticeModal" aria-hidden="true">
+  <section class="modal modal-notice" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <header class="modal-head">
+      <div>
+        <p class="modal-kicker">NOTICE · 通知</p>
+        <h2 id="noticeTitle">发布通知</h2>
+      </div>
+      <button class="icon-btn" data-close="noticeModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <label class="input"><span>通知内容</span>
+        <textarea id="noticeText" rows="3" maxlength="300" placeholder="例如：今晚 20:30 收数学作业，请提前整理。"></textarea>
+      </label>
+      <div class="grid-2" style="margin-top:11px">
+        <label class="input"><span>倒计时（分钟，0 为不显示）</span><input id="noticeCountdown" type="number" min="0" max="600" value="0" inputmode="numeric"></label>
+        <label class="input"><span>显示时长（秒）</span><input id="noticeDuration" type="number" min="3" max="300" value="10" inputmode="numeric"></label>
+      </div>
+      <p class="hint-line">倒计时大于 0 时，通知会显示剩余时间，到点后提示「时间到」并自动收起。</p>
+    </div>
+    <footer class="modal-foot">
+      <span class="foot-hint"></span>
+      <button class="btn" data-close="noticeModal">取消</button>
+      <button class="btn btn-primary" id="publishNoticeBtn">发布</button>
     </footer>
   </section>
 </div>
@@ -514,13 +603,17 @@
   <button class="toast-action" id="toastAction" hidden>撤销</button>
 </div>
 
+<!-- ======================= 通知堆栈 ======================= -->
+<div class="notice-stack" id="noticeStack" role="status" aria-live="polite"></div>
+
 <!-- 隐藏文件输入 -->
 <input type="file" id="configFileInput" accept=".yaml,.yml,.txt,text/yaml,text/plain" hidden>
 <input type="file" id="backupFileInput" accept=".json,application/json" hidden>
 <input type="file" id="voiceFileInput" accept=".mp3,audio/mpeg" hidden>
 <input type="file" id="dataFileInput" accept=".json,application/json" hidden>
 <input type="file" id="audioFileInput" accept="audio/*" hidden>
+<input type="file" id="classIslandDirInput" webkitdirectory multiple hidden>
+<input type="file" id="answerFileInput" accept="image/*" hidden>
 <audio id="listenAudio" preload="auto"></audio>
 
 <!-- ======================= 默认配置（与 config.yaml 同步） ======================= -->
-

@@ -1,5 +1,9 @@
-@echo off
+﻿@echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0server.ps1"
-pause
+if not exist "作业板服务器.exe" (
+  echo 未找到 作业板服务器.exe，请把更新包里的文件完整复制到本文件夹。
+  pause
+  exit /b 1
+)
+"作业板服务器.exe"

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $PackageRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Payload = Join-Path $PackageRoot 'payload'
 if (-not (Test-Path (Join-Path $Payload '作业板.html'))) {
@@ -29,18 +29,18 @@ if (-not (Test-Path (Join-Path $Target '作业数据'))) {
 Write-Host ''
 Write-Host '即将更新：' -ForegroundColor Cyan
 Write-Host "  原文件夹：$Target"
-Write-Host "  更新文件：作业板.html / server.ps1 / 使用说明.md / 启动作业板.bat"
+Write-Host "  更新文件：作业板.html / 作业板服务器.exe / server.ps1 / 使用说明.md / 启动作业板.bat"
 Write-Host "  配置文件：自动合并原 config.yaml（旧值保留，只补缺失项）"
 Write-Host "  数据文件夹：$Target\作业数据（只备份，不修改）"
 Write-Host ''
-Write-Host '请先关闭正在运行的黑色服务窗口（server.ps1）。' -ForegroundColor Yellow
+Write-Host '请先关闭正在运行的作业板服务窗口（作业板服务器.exe 或旧版 server.ps1）。' -ForegroundColor Yellow
 Read-Host '确认已关闭后按 Enter 开始'
 
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $backup = Join-Path $Target "_升级备份_$stamp"
 New-Item -ItemType Directory -Force -Path $backup | Out-Null
 
-$oldFiles = @('作业板.html', 'config.yaml', 'server.ps1', '使用说明.md', '启动作业板.bat')
+$oldFiles = @('作业板.html', 'config.yaml', 'server.ps1', '作业板服务器.exe', '使用说明.md', '启动作业板.bat')
 foreach ($file in $oldFiles) {
   $src = Join-Path $Target $file
   if (Test-Path $src) {
@@ -178,7 +178,7 @@ function Merge-ConfigFile([string]$OldPath, [string]$NewPath, [string]$OutPath) 
   return $true
 }
 
-$copyFiles = @('作业板.html', 'server.ps1', '使用说明.md', '启动作业板.bat')
+$copyFiles = @('作业板.html', 'server.ps1', '作业板服务器.exe', '使用说明.md', '启动作业板.bat')
 foreach ($file in $copyFiles) {
   $src = Join-Path $Payload $file
   if (-not (Test-Path $src)) { throw "更新包缺少文件：$file" }

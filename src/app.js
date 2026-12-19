@@ -403,6 +403,7 @@ const BASE_CONFIG = {
   blacklist: {
     enabled: true,
     words: [],
+    exclude: [],
     message: '作业内容包含禁用词：{words}'
   },
   publish: { enabled: true, label: '定时发布' },
@@ -413,7 +414,16 @@ const BASE_CONFIG = {
     spectrum_bars: 72,
     speeds: [0.75, 1, 1.25, 1.5, 2],
     default_rate: 1,
-    default_volume: 1
+    default_volume: 1,
+    reminder_seconds: 60
+  },
+  notices: {
+    default_seconds: 10,
+    reminders: [],
+    answers: []
+  },
+  classisland: {
+    enabled: false
   },
   special: {
     WE: {
@@ -642,7 +652,30 @@ function securityStatusText() {
 function blacklistedWords(text) {
   if (!config || !config.blacklist || !config.blacklist.enabled) return [];
   const value = String(text || '').toLowerCase();
-  return config.blacklist.words.filter(word => word && value.includes(word.toLowerCase()));
+  const excludes = (config.blacklist.exclude || [])
+    .map(word => String(word || '').toLowerCase()).filter(Boolean);
+  const masked = new Array(value.length).fill(false);
+  for (const phrase of excludes) {
+    let at = value.indexOf(phrase);
+    while (at >= 0) {
+      for (let i = at; i < at + phrase.length; i++) masked[i] = true;
+      at = value.indexOf(phrase, at + 1);
+    }
+  }
+  return config.blacklist.words.filter(word => {
+    if (!word) return false;
+    const target = String(word).toLowerCase();
+    let at = value.indexOf(target);
+    while (at >= 0) {
+      let covered = false;
+      for (let i = at; i < at + target.length; i++) {
+        if (masked[i]) { covered = true; break; }
+      }
+      if (!covered) return true;
+      at = value.indexOf(target, at + 1);
+    }
+    return false;
+  });
 }
 
 function blacklistMessage(words) {
@@ -703,7 +736,8 @@ function normalizeConfig(raw, base = BASE_CONFIG) {
     spectrum_bars: Math.round(clampNum(listeningRaw.spectrum_bars, 16, 160, base.listening.spectrum_bars)),
     speeds: speeds.length ? speeds : base.listening.speeds.slice(),
     default_rate: clampNum(listeningRaw.default_rate, 0.5, 3, base.listening.default_rate),
-    default_volume: clampNum(listeningRaw.default_volume, 0, 1, base.listening.default_volume)
+    default_volume: clampNum(listeningRaw.default_volume, 0, 1, base.listening.default_volume),
+    reminder_seconds: Math.round(clampNum(listeningRaw.reminder_seconds, 5, 600, base.listening.reminder_seconds))
   };
 
   const displayRaw = isObj(raw.display) ? raw.display : {};
@@ -736,9 +770,14 @@ function normalizeConfig(raw, base = BASE_CONFIG) {
     .map(v => String(v || '').trim()).filter(Boolean)
     .filter((v, i, arr) => arr.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i)
     .slice(0, 200);
+  const excludeWords = (Array.isArray(blacklistRaw.exclude) ? blacklistRaw.exclude : (base.blacklist.exclude || []))
+    .map(v => String(v || '').trim()).filter(Boolean)
+    .filter((v, i, arr) => arr.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i)
+    .slice(0, 200);
   const blacklist = {
     enabled: blacklistRaw.enabled === undefined ? base.blacklist.enabled : !!blacklistRaw.enabled,
     words,
+    exclude: excludeWords,
     message: pickText(blacklistRaw.message, base.blacklist.message, 80)
   };
   const publishRaw = isObj(raw.publish) ? raw.publish : {};
@@ -870,7 +909,61 @@ function normalizeConfig(raw, base = BASE_CONFIG) {
     cooldown_seconds: Math.round(clampNum(alarmRaw.cooldown_seconds, 3, 120, base.alarm.cooldown_seconds))
   };
 
-  return { app, ui, theme, time, display, settings, bell, prediction, blacklist, publish, listening, special, evening: { default_advance_minutes: defaultAdvance, sessions }, subjects, urgency, alarm, calendar };
+  const noticesRaw = isObj(raw.notices) ? raw.notices : {};
+  const baseNotices = isObj(base.notices) ? base.notices : {};
+  const reminderRaw = Array.isArray(noticesRaw.reminders)
+    ? noticesRaw.reminders
+    : (Array.isArray(baseNotices.reminders) ? baseNotices.reminders : []);
+  const reminders = [];
+  reminderRaw.forEach(item => {
+    if (!isObj(item)) return;
+    const time = String(item.time ?? '').trim();
+    if (!isTime(time)) return;
+    const text = String(item.text ?? '').trim().slice(0, 200);
+    const countdown = !!item.countdown;
+    const lead = Math.round(clampNum(item.lead, 0, 120, countdown ? 5 : 0));
+    reminders.push({
+      id: item.id ? String(item.id) : uid(),
+      time,
+      text,
+      countdown,
+      lead,
+      enabled: item.enabled === undefined ? true : !!item.enabled
+    });
+  });
+  const answerRaw = Array.isArray(noticesRaw.answers)
+    ? noticesRaw.answers
+    : (Array.isArray(baseNotices.answers) ? baseNotices.answers : []);
+  const answers = [];
+  answerRaw.forEach(item => {
+    if (!isObj(item)) return;
+    const time = String(item.time ?? '').trim();
+    if (!isTime(time)) return;
+    const text = String(item.text ?? '').slice(0, 2000);
+    const imageRaw = typeof item.image === 'string' ? item.image : '';
+    const image = /^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(imageRaw) && imageRaw.length <= 3000000
+      ? imageRaw
+      : '';
+    answers.push({
+      id: item.id ? String(item.id) : uid(),
+      time,
+      text,
+      image,
+      duration: Math.round(clampNum(item.duration, 3, 300, 20)),
+      enabled: item.enabled === undefined ? true : !!item.enabled
+    });
+  });
+  const notices = {
+    default_seconds: Math.round(clampNum(noticesRaw.default_seconds, 3, 300, baseNotices.default_seconds || 10)),
+    reminders,
+    answers
+  };
+  const classislandRaw = isObj(raw.classisland) ? raw.classisland : {};
+  const classisland = {
+    enabled: classislandRaw.enabled === undefined ? !!((base.classisland || {}).enabled) : !!classislandRaw.enabled
+  };
+
+  return { app, ui, theme, time, display, settings, bell, prediction, blacklist, publish, listening, notices, classisland, special, evening: { default_advance_minutes: defaultAdvance, sessions }, subjects, urgency, alarm, calendar };
 }
 
 /* ============================================================
@@ -880,7 +973,12 @@ let DEFAULT_CFG = null;
 let config = null;
 let configSource = '内置默认';
 let items = [];
-let prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
+let prefs = {
+  subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
+  experimentalGlass: false, experimentalShutdown: false,
+  experimentalMoreAnimations: false, experimentalReduceAnimations: false,
+  experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+};
 let today = todayKey();
 let customVoice = null;
 let security = { enabled: false, super: null, subjects: {}, policies: { assign: true, edit: true, archive: true, settings: true, data: true, mic: true } };
@@ -905,6 +1003,22 @@ let saveQueued = false;
 let dirty = false;
 let dataError = '';
 let changeSeq = 0;
+let legacyDataMigrated = false;
+
+/* ClassIsland 解析缓存（随学习数据保存） */
+let classIsland = { schedule: null, folder: '', profileName: '', updatedAt: 0, error: '' };
+
+/* 通知 / 定时提醒 / 定时答案的运行时状态 */
+const activeNotices = new Map();
+const firedScheduleKeys = new Set();
+const autoWarned = new Set();
+const autoRetry = new Map();
+let autoDoneArmAt = Date.now();
+let noticeDayKey = todayKey();
+let answerImageDrafts = new Map();
+let answerPickRowId = '';
+let pointerSpotlightQueued = false;
+let pointerSpotlightEvent = null;
 
 const ui = {
   editing: null,
@@ -958,6 +1072,7 @@ let listenData = null;
 let listenRaf = null;
 let listenSeeking = false;
 let previewAudio = null;
+let spectrumSmoothed = new Float32Array(0);
 
 /* ============================================================
  * 渲染：作业板
@@ -1311,7 +1426,8 @@ function renderSubjectView(list) {
   if (!used.length) {
     return `<div class="empty"><div class="empty-mark">静</div><h3>${esc(config.ui.empty_title)}</h3><p>${esc(config.ui.empty_desc)}</p></div>`;
   }
-  return `<div class="subject-grid">` + used.map(([subject, arr]) => {
+  const columns = Math.min(3, used.length);
+  return `<div class="subject-grid" style="--sv-cols:${columns}">` + used.map(([subject, arr]) => {
     const color = subjectColor(subject);
     const itemsHtml = [...arr].sort((a, b) => a.order - b.order).map(item => {
       const info = dueInfo(item);
@@ -1341,6 +1457,26 @@ function renderSubjectView(list) {
   }).join('') + '</div>';
 }
 
+function applySubjectDynamicFont() {
+  if (!prefs.experimentalDynamicFont) return;
+  $$('.subject-column').forEach(col => {
+    const listEl = col.querySelector('.subject-column-items');
+    if (!listEl) return;
+    const count = listEl.children.length;
+    if (!count) { col.style.removeProperty('--sv-font'); return; }
+    const room = Math.max(0, listEl.clientHeight - 18);
+    const fitted = (room / count - 10) / 1.35;
+    col.style.setProperty('--sv-font', clamp(fitted, 9, 20).toFixed(1) + 'px');
+  });
+}
+
+function allDoneBanner() {
+  return `<div class="all-done">
+    <span class="all-done-check">${ICONS.check}</span>
+    <div><b>${esc(config.ui.done_all || '全部完成')} · 今日作业已全部交齐</b><span>所有需要收的作业都已标记已收，辛苦了。</span></div>
+  </div>`;
+}
+
 function renderBoard() {
   const allItems = todayItems();
   const pendingPublish = config.publish.enabled
@@ -1362,19 +1498,29 @@ function renderBoard() {
   const weDone = we.filter(item => item.done);
   const amActive = am.filter(item => !item.done);
   const amDone = am.filter(item => item.done);
+  const markable = weekend
+    ? list.filter(item => item.kind === 'AM' && dueInfo(item))
+    : list.filter(item => {
+        if (!dueInfo(item) || noTimeKind(item.kind)) return false;
+        if (item.kind === 'BS') return isReturnDayDate(nowDate());
+        return !item.kind;
+      });
+  const allDone = markable.length > 0 && markable.every(item => item.done);
 
   const groupsEl0 = $('#groups');
   if (prefs.subjectView) {
     const total = list.length;
     const pending = list.filter(item => !item.done).length;
     groupsEl0.classList.toggle('is-empty', !total);
-    groupsEl0.innerHTML = renderSubjectView(list);
+    groupsEl0.innerHTML = (allDone ? allDoneBanner() : '') + renderSubjectView(list);
+    if (prefs.experimentalDynamicFont) requestAnimationFrame(applySubjectDynamicFont);
     $('#boardSummary').innerHTML = `<b>${total}</b> 项作业 · 按学科分类 · <b>${pending}</b> ${esc(config.ui.summary_pending)}`;
     $('#boardFoot').innerHTML = renderLegend();
     return;
   }
 
   let html = renderPublishStrip(pendingPublish);
+  if (allDone) html += allDoneBanner();
   if (weekend) {
     if (amActive.length || amDone.length) html += renderAmSection(amActive, amDone);
     if (weActive.length) html += renderWeSection(weActive, true);
@@ -1564,6 +1710,8 @@ function updateSessionProgress(now) {
   const sessions = config.evening.sessions;
   const wrap = $('#sessionProgress');
   if (!wrap) return;
+  const kickerEl = $('#spKicker');
+  if (kickerEl) kickerEl.textContent = config.ui.evening_kicker || '晚自习';
   if (isWeekendDate(now)) {
     const weekend = config.calendar.weekend;
     const start = toMin(weekend.start);
@@ -1643,6 +1791,23 @@ function updateSessionProgress(now) {
         mode = 'is-off';
       }
     }
+  }
+
+  const ci = mode === 'is-off' ? classIslandNow(now) : null;
+  if (ci) {
+    wrap.className = 'session-progress ' + (ci.mode || '');
+    if (kickerEl) kickerEl.textContent = 'CURRENT CLASS · ' + (ci.kicker || '当前课程');
+    nameEl.textContent = ci.name;
+    timeEl.textContent = ci.range;
+    fill.style.width = (ci.pct * 100).toFixed(2) + '%';
+    thumb.style.left = (ci.pct * 100).toFixed(2) + '%';
+    status.textContent = ci.status;
+    nextEl.textContent = ci.next || '';
+    if (ci.mode === 'is-break' && micOn) {
+      stopMic();
+      toast('课间已自动关闭分贝计');
+    }
+    return;
   }
 
   wrap.className = 'session-progress ' + mode;
@@ -2394,6 +2559,227 @@ function learnPreference(subject, content, session, advance) {
 }
 
 /* ============================================================
+ * ClassIsland 课表解析
+ * ============================================================ */
+function classIslandClock(value) {
+  if (value == null) return null;
+  let text = String(value).trim();
+  if (!text) return null;
+  if (text.includes('T')) text = text.split('T')[1];
+  else if (text.includes(' ')) text = text.split(' ').pop();
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?/.exec(text);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function sanitizeClassIslandSchedule(raw) {
+  if (!isObj(raw) || !isObj(raw.days)) return null;
+  const days = {};
+  let total = 0;
+  for (const [wd, list] of Object.entries(raw.days)) {
+    if (!Array.isArray(list)) continue;
+    const day = Number(wd);
+    if (!Number.isInteger(day) || day < 0 || day > 6) continue;
+    const clean = [];
+    for (const entry of list) {
+      if (!isObj(entry) || !isTime(entry.start) || !isTime(entry.end)) continue;
+      if (toMin(entry.end) <= toMin(entry.start)) continue;
+      const kind = entry.kind === 'break' ? 'break' : 'class';
+      clean.push({
+        name: String(entry.name || (kind === 'break' ? '课间' : '课程')).slice(0, 40),
+        start: entry.start,
+        end: entry.end,
+        kind
+      });
+      if (kind === 'class') total++;
+    }
+    clean.sort((a, b) => toMin(a.start) - toMin(b.start));
+    if (clean.length) days[String(day)] = clean;
+  }
+  if (!total) return null;
+  return { days };
+}
+
+function parseClassIslandProfile(raw) {
+  if (!isObj(raw)) return null;
+  const layouts = raw.TimeLayouts || raw.timeLayouts;
+  const plans = raw.ClassPlans || raw.classPlans;
+  const subjects = raw.Subjects || raw.subjects;
+  if (!isObj(layouts) || !isObj(plans) || !isObj(subjects)) return null;
+  const best = {};
+  for (const plan of Object.values(plans)) {
+    if (!isObj(plan) || plan.IsEnabled === false || plan.isEnabled === false) continue;
+    const rule = isObj(plan.TimeRule) ? plan.TimeRule : (isObj(plan.timeRule) ? plan.timeRule : {});
+    const wd = Number(rule.WeekDay ?? rule.weekDay);
+    if (!Number.isInteger(wd) || wd < 0 || wd > 6) continue;
+    const layoutId = plan.TimeLayoutId || plan.timeLayoutId;
+    const layout = layouts[layoutId];
+    if (!isObj(layout) || !Array.isArray(layout.Layouts || layout.layouts)) continue;
+    const rawEntries = [];
+    for (const item of (layout.Layouts || layout.layouts)) {
+      if (!isObj(item)) continue;
+      const type = Number(item.TimeType ?? item.timeType ?? 0);
+      if (type !== 0 && type !== 1) continue;
+      const start = classIslandClock(item.StartTime ?? item.startTime ?? item.StartSecond ?? item.startSecond);
+      const end = classIslandClock(item.EndTime ?? item.endTime ?? item.EndSecond ?? item.endSecond);
+      if (start == null || end == null || end <= start) continue;
+      rawEntries.push({ start, end, type });
+    }
+    rawEntries.sort((a, b) => a.start - b.start);
+    const classes = Array.isArray(plan.Classes) ? plan.Classes : (Array.isArray(plan.classes) ? plan.classes : []);
+    const list = [];
+    let classIdx = 0;
+    for (const entry of rawEntries) {
+      if (entry.type === 0) {
+        const info = classes[classIdx++] || {};
+        const subject = subjects[info.SubjectId || info.subjectId] || null;
+        const disabled = info.IsEnabled === false || info.isEnabled === false;
+        const subjectName = subject ? (subject.Name || subject.name || '') : '';
+        list.push({
+          kind: 'class',
+          name: disabled ? '空课' : (String(subjectName || '').trim() || '自习'),
+          start: minToTime(entry.start),
+          end: minToTime(entry.end)
+        });
+      } else {
+        list.push({ kind: 'break', name: '课间', start: minToTime(entry.start), end: minToTime(entry.end) });
+      }
+    }
+    if (!list.length) continue;
+    const score = (Number(rule.WeekCountDiv ?? rule.weekCountDiv) === 0 ? 1000 : 0)
+      + list.filter(e => e.kind === 'class').length;
+    const prev = best[wd];
+    if (!prev || score > prev.score) best[wd] = { score, list };
+  }
+  const days = {};
+  let total = 0;
+  for (const [wd, entry] of Object.entries(best)) {
+    days[wd] = entry.list;
+    total += entry.list.filter(e => e.kind === 'class').length;
+  }
+  return total ? { days } : null;
+}
+
+function classIslandNow(now) {
+  if (!config || !config.classisland || !config.classisland.enabled) return null;
+  const schedule = classIsland && classIsland.schedule;
+  if (!schedule || !schedule.days) return null;
+  const day = schedule.days[String(now.getDay())];
+  if (!Array.isArray(day) || !day.length) return null;
+  const mins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const classes = day.filter(e => e.kind === 'class');
+  const current = day.find(e => mins >= toMin(e.start) && mins < toMin(e.end));
+  const nextClass = classes.find(e => toMin(e.start) > mins);
+  if (current) {
+    const isClass = current.kind === 'class';
+    const start = toMin(current.start);
+    const end = toMin(current.end);
+    return {
+      mode: isClass ? '' : 'is-break',
+      kicker: isClass ? '当前课程' : '课间',
+      name: current.name,
+      range: `${current.start} – ${current.end}`,
+      pct: clamp((mins - start) / Math.max(1, end - start), 0, 1),
+      status: isClass ? '上课中' : '课间休息',
+      next: nextClass ? `下节 · ${nextClass.name} ${nextClass.start}` : ''
+    };
+  }
+  if (nextClass) {
+    return {
+      mode: 'is-off', kicker: '课程表', name: nextClass.name,
+      range: `${nextClass.start} – ${nextClass.end}`, pct: 0,
+      status: '即将上课',
+      next: `还有 ${fmtWords(timestampForMinutes(toMin(nextClass.start)) - nowMs())}`
+    };
+  }
+  const lastClass = classes[classes.length - 1];
+  if (lastClass) {
+    return {
+      mode: 'is-off', kicker: '今日课程', name: '已下课',
+      range: `最后一节 ${lastClass.end}`, pct: 1, status: '课程已结束', next: ''
+    };
+  }
+  return null;
+}
+
+function renderClassIslandStatus() {
+  const el = $('#classIslandStatus');
+  if (!el) return;
+  if (classIsland.schedule) {
+    const days = Object.keys(classIsland.schedule.days || {}).length;
+    const when = classIsland.updatedAt ? new Date(classIsland.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '';
+    el.textContent = `已解析：${classIsland.profileName || 'ClassIsland 课表'} · ${days} 天课表${classIsland.folder ? ' · 文件夹 ' + classIsland.folder : ''}${when ? ' · ' + when : ''}`;
+  } else {
+    el.textContent = '未配置。选择 ClassIsland 的数据文件夹（含 Profiles 子文件夹）后会自动解析时间表和课程表。';
+  }
+}
+
+async function importClassIslandFolder(fileList) {
+  const files = Array.from(fileList || [])
+    .filter(file => /\.json$/i.test(file.name) && file.size > 0 && file.size < 4 * 1024 * 1024)
+    .slice(0, 300);
+  if (!files.length) { toast('这个文件夹里没有可用的 ClassIsland JSON'); return; }
+  const profiles = [];
+  const pieces = { Subjects: null, TimeLayouts: null, ClassPlans: null };
+  for (const file of files) {
+    let raw;
+    try { raw = parseJsonLoose(await readFileText(file)); } catch (e) { continue; }
+    if (!isObj(raw)) continue;
+    const hasLayouts = isObj(raw.TimeLayouts) || isObj(raw.timeLayouts);
+    const hasPlans = isObj(raw.ClassPlans) || isObj(raw.classPlans);
+    if (hasLayouts && hasPlans) {
+      profiles.push({ raw, name: String(raw.Name || raw.name || file.name.replace(/\.json$/i, '')), path: file.webkitRelativePath || file.name });
+    } else if (isObj(raw.TimeLayouts) || isObj(raw.timeLayouts)) {
+      pieces.TimeLayouts = raw.TimeLayouts || raw.timeLayouts;
+    } else if (isObj(raw.ClassPlans) || isObj(raw.classPlans)) {
+      pieces.ClassPlans = raw.ClassPlans || raw.classPlans;
+    } else if (isObj(raw.Subjects) || isObj(raw.subjects)) {
+      pieces.Subjects = raw.Subjects || raw.subjects;
+    }
+  }
+  if (!profiles.length && pieces.TimeLayouts && pieces.ClassPlans && pieces.Subjects) {
+    profiles.push({ raw: { TimeLayouts: pieces.TimeLayouts, ClassPlans: pieces.ClassPlans, Subjects: pieces.Subjects }, name: '拆分的 ClassIsland 档案', path: '' });
+  }
+  let chosen = null;
+  let chosenName = '';
+  let chosenFolder = '';
+  for (const profile of profiles) {
+    const parsed = parseClassIslandProfile(profile.raw);
+    if (!parsed) continue;
+    const count = Object.values(parsed.days).reduce((sum, list) => sum + list.filter(e => e.kind === 'class').length, 0);
+    if (!chosen || count > chosen.count) {
+      chosen = { schedule: parsed, count };
+      chosenName = profile.name;
+      chosenFolder = profile.path && profile.path.includes('/') ? profile.path.split('/')[0] : '';
+    }
+  }
+  if (!chosen) {
+    classIsland.error = '没有找到课表';
+    toast('没有找到包含 TimeLayouts / ClassPlans 的 ClassIsland 课表 JSON', { duration: 5200 });
+    return;
+  }
+  classIsland = {
+    schedule: sanitizeClassIslandSchedule(chosen.schedule),
+    folder: chosenFolder,
+    profileName: chosenName,
+    updatedAt: Date.now(),
+    error: ''
+  };
+  config.classisland = { ...(config.classisland || {}), enabled: true };
+  saveConfig();
+  applyConfig();
+  renderBoard();
+  updateClock();
+  renderClassIslandStatus();
+  const switchEl = $('#setClassIslandEnabled');
+  if (switchEl) { switchEl.checked = true; syncSwitchStates(); }
+  toast(`ClassIsland 课表已解析：${Object.keys(classIsland.schedule.days).length} 天`);
+}
+
+/* ============================================================
  * 设置 / 配置导入导出
  * ============================================================ */
 async function switchSettingsTab(name) {
@@ -2574,14 +2960,25 @@ async function openSettings() {
   $('#setClockOffset').value = String(config.bell.offset_seconds || 0);
   $('#setExperimentalGlass').checked = !!prefs.experimentalGlass;
   $('#setExperimentalShutdown').checked = !!prefs.experimentalShutdown;
+  $('#setExperimentalMoreAnim').checked = !!prefs.experimentalMoreAnimations;
+  $('#setExperimentalReduceAnim').checked = !!prefs.experimentalReduceAnimations;
+  $('#setExperimentalNoContext').checked = !!prefs.experimentalNoContextMenu;
+  $('#setExperimentalAutoDone').checked = !!prefs.experimentalAutoDone;
+  $('#setExperimentalDynamicFont').checked = !!prefs.experimentalDynamicFont;
+  $('#setListenReminder').value = String(config.listening.reminder_seconds || 60);
+  $('#setClassIslandEnabled').checked = !!(config.classisland && config.classisland.enabled);
   syncSwitchStates();
   $('#setBlacklistEnabled').checked = !!config.blacklist.enabled;
   $('#setBlacklistMessage').value = config.blacklist.message;
   $('#setBlacklistWords').value = config.blacklist.words.join('\n');
+  $('#setBlacklistExclude').value = (config.blacklist.exclude || []).join('\n');
   $('#settingsError').textContent = '';
   $('#configSource').textContent = configSource;
   $('#voiceName').textContent = '提醒语音：' + (customVoice ? '自定义 · ' + customVoice.name : '内置「' + config.alarm.title + '」');
   renderSessionEditor();
+  renderReminderEditor();
+  renderAnswerEditor();
+  renderClassIslandStatus();
   renderArchiveList();
   renderSecuritySettings();
   switchSettingsTab('basic');
@@ -2632,6 +3029,101 @@ function addSessionRow() {
   updateSessionDeleteButtons();
 }
 
+/* 通知与课表设置：定时提醒 / 定时答案编辑器 */
+function reminderRowHtml(item) {
+  return `<div class="schedule-row" data-rem-id="${esc(item.id)}">
+    <input type="time" class="sch-time rem-time" value="${esc(item.time || '19:00')}" aria-label="提醒时间">
+    <label class="sch-check"><input type="checkbox" class="rem-countdown"${item.countdown ? ' checked' : ''}> 显示倒计时</label>
+    <label class="sch-lead">提前 <input type="number" class="rem-lead" min="0" max="120" value="${Math.max(0, Number(item.lead) || 0)}"> 分</label>
+    <input type="text" class="sch-text rem-text" maxlength="200" value="${esc(item.text || '')}" placeholder="提醒文案，可用 {time}（留空自动生成）">
+    <label class="sch-check"><input type="checkbox" class="rem-enabled"${item.enabled !== false ? ' checked' : ''}> 启用</label>
+    <button type="button" class="sch-del" data-rem-del="${esc(item.id)}" aria-label="删除提醒">${ICONS.close}</button>
+  </div>`;
+}
+
+function renderReminderEditor() {
+  const box = $('#reminderEditor');
+  if (!box) return;
+  const list = (config.notices && config.notices.reminders) || [];
+  box.innerHTML = list.length
+    ? list.map(reminderRowHtml).join('')
+    : '<div class="archive-empty">还没有定时提醒。</div>';
+}
+
+function answerRowHtml(item) {
+  const image = answerImageDrafts.get(item.id) || item.image || '';
+  return `<div class="schedule-row" data-ans-id="${esc(item.id)}">
+    <input type="time" class="sch-time ans-time" value="${esc(item.time || '20:30')}" aria-label="答案时间">
+    <label class="sch-lead">显示 <input type="number" class="ans-duration" min="3" max="300" value="${Math.max(3, Number(item.duration) || 20)}"> 秒</label>
+    <label class="sch-check"><input type="checkbox" class="ans-enabled"${item.enabled !== false ? ' checked' : ''}> 启用</label>
+    <img class="sch-thumb ans-thumb" alt="答案图片"${image ? ` src="${image}"` : ' hidden'}>
+    <button type="button" class="sch-img-btn" data-ans-pick="${esc(item.id)}">图片</button>
+    <input type="text" class="sch-text ans-text" maxlength="2000" value="${esc(item.text || '')}" placeholder="答案文字（可只传图片）">
+    <button type="button" class="sch-del" data-ans-del="${esc(item.id)}" aria-label="删除答案">${ICONS.close}</button>
+  </div>`;
+}
+
+function renderAnswerEditor() {
+  const box = $('#answerEditor');
+  if (!box) return;
+  answerImageDrafts = new Map();
+  const list = (config.notices && config.notices.answers) || [];
+  list.forEach(item => { if (item.image) answerImageDrafts.set(item.id, item.image); });
+  box.innerHTML = list.length
+    ? list.map(answerRowHtml).join('')
+    : '<div class="archive-empty">还没有定时答案。</div>';
+}
+
+function addReminderRow() {
+  const box = $('#reminderEditor');
+  if (!box) return;
+  if (box.querySelector('.archive-empty')) box.innerHTML = '';
+  box.insertAdjacentHTML('beforeend', reminderRowHtml({
+    id: uid(), time: defaultOtherTime(), text: '', countdown: false, lead: 5, enabled: true
+  }));
+  scheduleSettingsAutosave();
+}
+
+function addAnswerRow() {
+  const box = $('#answerEditor');
+  if (!box) return;
+  if (box.querySelector('.archive-empty')) box.innerHTML = '';
+  box.insertAdjacentHTML('beforeend', answerRowHtml({
+    id: uid(), time: addMinutes(defaultOtherTime(), 30), text: '', image: '', duration: 20, enabled: true
+  }));
+  scheduleSettingsAutosave();
+}
+
+function compressAnswerImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = 1200;
+          const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+          canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          let url = canvas.toDataURL('image/jpeg', 0.82);
+          if (url.length > 2500000) url = canvas.toDataURL('image/jpeg', 0.62);
+          if (url.length > 3000000) reject(new Error('图片过大，请换一张更小的图片'));
+          else resolve(url);
+        } catch (e) { reject(e); }
+      };
+      img.onerror = () => reject(new Error('图片无法读取'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function saveSettingsInternal(closeAfter = true, silent = false) {
   const fail = message => {
     $('#settingsError').textContent = message;
@@ -2670,6 +3162,35 @@ function saveSettingsInternal(closeAfter = true, silent = false) {
   const clockOffset = Number($('#setClockOffset').value);
   if (!Number.isFinite(clockOffset) || clockOffset < -300 || clockOffset > 300) return fail('时钟校准需在 -300–300 秒之间');
   const blacklistWords = $('#setBlacklistWords').value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+  const blacklistExclude = ($('#setBlacklistExclude').value || '').split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+  const listenReminder = Math.round(Number($('#setListenReminder').value) || 60);
+  if (!Number.isFinite(listenReminder) || listenReminder < 5 || listenReminder > 600) return fail('听力提前提醒需在 5–600 秒之间');
+  const reminders = $$('#reminderEditor .schedule-row').map(row => {
+    const time = row.querySelector('.rem-time').value;
+    if (!isTime(time)) return null;
+    return {
+      id: row.getAttribute('data-rem-id') || uid(),
+      time,
+      text: row.querySelector('.rem-text').value.trim(),
+      countdown: row.querySelector('.rem-countdown').checked,
+      lead: Math.round(clamp(Number(row.querySelector('.rem-lead').value) || 0, 0, 120)),
+      enabled: row.querySelector('.rem-enabled').checked
+    };
+  }).filter(Boolean);
+  const answers = $$('#answerEditor .schedule-row').map(row => {
+    const time = row.querySelector('.ans-time').value;
+    if (!isTime(time)) return null;
+    const id = row.getAttribute('data-ans-id') || uid();
+    const prev = (config.notices && config.notices.answers || []).find(item => item.id === id);
+    return {
+      id,
+      time,
+      text: row.querySelector('.ans-text').value,
+      image: answerImageDrafts.get(id) || (prev && prev.image) || '',
+      duration: Math.round(clamp(Number(row.querySelector('.ans-duration').value) || 20, 3, 300)),
+      enabled: row.querySelector('.ans-enabled').checked
+    };
+  }).filter(Boolean);
 
   const raw = deepClone(config);
   raw.app = {
@@ -2691,8 +3212,12 @@ function saveSettingsInternal(closeAfter = true, silent = false) {
   raw.blacklist = {
     enabled: $('#setBlacklistEnabled').checked,
     words: blacklistWords,
+    exclude: blacklistExclude,
     message: $('#setBlacklistMessage').value.trim() || raw.blacklist.message
   };
+  raw.listening = { ...raw.listening, reminder_seconds: listenReminder };
+  raw.notices = { ...raw.notices, reminders, answers };
+  raw.classisland = { ...raw.classisland, enabled: $('#setClassIslandEnabled').checked };
   try {
     config = normalizeConfig(raw, DEFAULT_CFG);
   } catch (e) {
@@ -2835,6 +3360,12 @@ function globalSnapshot() {
     config: deepClone(config),
     prefs: deepClone(prefs),
     security: deepClone(security),
+    classIsland: classIsland.schedule ? {
+      folder: classIsland.folder || '',
+      profileName: classIsland.profileName || '',
+      updatedAt: classIsland.updatedAt || 0,
+      schedule: deepClone(classIsland.schedule)
+    } : null,
     voice: customVoice && customVoice.b64
       ? { name: customVoice.name || '自定义语音', b64: customVoice.b64 }
       : null
@@ -2874,9 +3405,9 @@ function refreshDataUI() {
   const text = DEMO
     ? '演示模式'
     : serverMode
-      ? (dataError ? '保存失败' : (saving ? '保存中…' : '同级自动保存'))
+      ? (dataError ? '保存失败' : (saving ? '保存中…' : (dirty ? '未保存' : '已保存')))
       : connected
-        ? (dataError ? '保存失败' : (saving ? '保存中…' : (rootName || '已连接')))
+        ? (dataError ? '保存失败' : (saving ? '保存中…' : (dirty ? '未保存' : '已保存')))
         : '未连接文件夹';
   $('#dataBtnText').textContent = text;
   btn.title = DEMO
@@ -2959,7 +3490,7 @@ async function readJsonFromDir(dir, name) {
     if (!file.size) return null;
     const text = await readFileText(file);
     if (!text.trim()) return null;
-    return JSON.parse(text);
+    return parseJsonLoose(text);
   } catch (e) {
     if (e && e.name === 'NotFoundError') return null;
     throw e;
@@ -2987,31 +3518,203 @@ async function readDayItems(handle, day) {
   if (!dir) return [];
   const data = await readJsonFromDir(dir, DATA_DAY_FILE);
   if (!data) return [];
-  if (!Array.isArray(data.items)) throw new Error(`${day}/${DATA_DAY_FILE} 缺少 items`);
-  return sanitizeItems(data.items);
+  return sanitizeItems(dayItemsFromPayload(data), day);
+}
+
+/* ---------- 新旧数据兼容：文件形状 / 字段别名 / 宽松 JSON ---------- */
+function stripJsonComments(text) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      out += c;
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') { inString = true; out += c; continue; }
+    if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+function parseJsonLoose(text) {
+  let clean = String(text == null ? '' : text).replace(/^\uFEFF/, '').trim();
+  if (!clean) throw new Error('文件内容为空');
+  try { return JSON.parse(clean); } catch (e) { /* try looser */ }
+  clean = stripJsonComments(clean).replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(clean);
+}
+
+/* 接受旧版本的各种字段名，统一成当前格式 */
+function migrateItem(raw, index = 0, dayHint = '') {
+  if (!isObj(raw)) return null;
+  const pick = (...keys) => {
+    for (const key of keys) {
+      if (raw[key] !== undefined && raw[key] !== null && raw[key] !== '') return raw[key];
+    }
+    return undefined;
+  };
+  const subjectRaw = pick('subject', 'subjectName', 'course', '科目');
+  const contentRaw = pick('content', 'text', 'homework', 'body', 'task', '内容');
+  const titleRaw = pick('title', 'name');
+  const subject = String(subjectRaw ?? '').trim();
+  const content = String(contentRaw ?? titleRaw ?? '').trim();
+  if (!subject || !content) return null;
+  let migrated = false;
+  if (raw.subject === undefined || raw.content === undefined) migrated = true;
+
+  const kindRaw = String(pick('kind', 'type', 'category') ?? '').trim().toUpperCase();
+  const kind = ['WE', 'BS', 'AM'].includes(kindRaw) ? kindRaw : null;
+  const sessionRaw = pick('session', 'sessionName', 'session_name', 'period');
+  const customRaw = pick('customTime', 'custom_time', 'otherTime', 'dueTime', 'time');
+  const advanceRaw = pick('advance', 'advance_minutes', 'advanceMinutes');
+  const doneRaw = pick('done', 'finished', 'collected', 'checked', 'submitted');
+  const archivedRaw = pick('archived', 'deleted', 'removed');
+  let audio = null;
+  const audioRaw = pick('audio', 'audioInfo', 'listening');
+  if (typeof audioRaw === 'string' && audioRaw.trim()) {
+    audio = { name: audioRaw.split(/[\\/]/).pop() || '听力音频', file: audioRaw.trim(), autoPlay: null };
+    migrated = true;
+  } else if (isObj(audioRaw)) {
+    const audioFile = audioRaw.file ?? audioRaw.fileName ?? audioRaw.path ?? audioRaw.id;
+    if (typeof audioFile === 'string' && audioFile) {
+      const autoRaw = audioRaw.autoPlay ?? audioRaw.auto ?? audioRaw.time;
+      audio = {
+        name: String(audioRaw.name ?? audioRaw.fileName ?? audioFile),
+        file: String(audioFile),
+        autoPlay: isTime(String(autoRaw || '')) ? String(autoRaw) : null
+      };
+      if (audioRaw.file === undefined) migrated = true;
+    }
+  }
+  let publishAt = null;
+  const publishRaw = pick('publishAt', 'publish_at', 'publishTime');
+  if (typeof publishRaw === 'number' && publishRaw > 0) publishAt = publishRaw;
+  else if (typeof publishRaw === 'string' && publishRaw) {
+    const ts = Date.parse(publishRaw);
+    if (Number.isFinite(ts)) { publishAt = ts; migrated = true; }
+  }
+  const orderRaw = pick('order', 'sort', 'sortOrder', 'index');
+  let done = false;
+  if (typeof doneRaw === 'string') done = /^(true|1|yes|是|已收|done)$/i.test(doneRaw);
+  else done = !!doneRaw;
+  const idRaw = pick('id', 'uid', 'key');
+  return {
+    migrated,
+    value: {
+      id: idRaw ? String(idRaw) : '',
+      day: String(pick('day', 'date') || dayHint || todayKey()),
+      subject,
+      content,
+      session: sessionRaw != null ? String(sessionRaw) : null,
+      customTime: customRaw != null && isTime(String(customRaw)) ? String(customRaw) : null,
+      kind,
+      carried: !!raw.carried,
+      carriedKind: ['WE', 'BS'].includes(String(raw.carriedKind || '').toUpperCase()) ? String(raw.carriedKind).toUpperCase() : null,
+      sourceDay: pick('sourceDay', 'source_day') ? String(pick('sourceDay', 'source_day')) : null,
+      sourceId: pick('sourceId', 'source_id') ? String(pick('sourceId', 'source_id')) : null,
+      advance: advanceRaw == null ? null : Math.round(clamp(Number(advanceRaw) || 0, 0, 120)),
+      audio,
+      done: done,
+      doneAt: (pick('doneAt', 'done_at', 'collectedAt', 'finishedAt') ? Number(pick('doneAt', 'done_at', 'collectedAt', 'finishedAt')) : null) || null,
+      archived: !!archivedRaw,
+      archivedAt: pick('archivedAt', 'archived_at') ? Number(pick('archivedAt', 'archived_at')) : null,
+      history: Array.isArray(raw.history) ? raw.history : [],
+      order: Number.isFinite(Number(orderRaw)) ? Number(orderRaw) : (index + 1),
+      createdAt: Number(pick('createdAt', 'created_at')) || Date.now(),
+      publishAt
+    }
+  };
+}
+
+function dayItemsFromPayload(data) {
+  if (data == null) return [];
+  if (Array.isArray(data)) return data;
+  if (!isObj(data)) return [];
+  for (const key of ['items', 'homework', 'homeworks', 'assignments', 'tasks', 'list', '作业']) {
+    if (Array.isArray(data[key])) return data[key];
+  }
+  if (isObj(data.day) && Array.isArray(data.day.items)) return data.day.items;
+  if (isObj(data.data)) return dayItemsFromPayload(data.data);
+  if (Array.isArray(data.days)) {
+    for (const entry of data.days) {
+      if (isObj(entry) && Array.isArray(entry.items)) return entry.items;
+    }
+  }
+  return [];
+}
+
+function migrateGlobalData(data) {
+  if (!isObj(data)) return data;
+  const out = { ...data };
+  let changed = false;
+  if (out.config !== undefined && !isObj(out.config)) { delete out.config; changed = true; }
+  if (out.prefs !== undefined && !isObj(out.prefs)) { delete out.prefs; changed = true; }
+  if (out.security !== undefined && !isObj(out.security)) { delete out.security; changed = true; }
+  if (out.voice && typeof out.voice.b64 !== 'string') { out.voice = null; changed = true; }
+  const alias = [
+    ['prefs', ['preferences', 'userPrefs', 'user_prefs']],
+    ['security', ['Security', 'passwords']],
+    ['config', ['settings', 'Settings']],
+    ['voice', ['voiceData', 'alarmVoice']],
+    ['classIsland', ['classisland', 'ClassIsland']]
+  ];
+  for (const [key, olds] of alias) {
+    if (out[key] !== undefined) continue;
+    for (const old of olds) {
+      if (data[old] !== undefined) { out[key] = data[old]; changed = true; break; }
+    }
+  }
+  if (changed) legacyDataMigrated = true;
+  return out;
 }
 
 function validateGlobalData(data) {
   if (data == null) return;
-  if (data.config != null && !isObj(data.config)) throw new Error('config 字段格式不正确');
-  if (data.prefs != null && !isObj(data.prefs)) throw new Error('prefs 字段格式不正确');
-  if (data.security != null && !isObj(data.security)) throw new Error('security 字段格式不正确');
-  if (data.voice && typeof data.voice.b64 !== 'string') throw new Error('voice 字段格式不正确');
+  if (!isObj(data)) throw new Error('数据格式不正确');
 }
 
 function validateCombinedData(data) {
-  if (!isObj(data)) throw new Error('内容不是有效的作业数据');
-  if (!Array.isArray(data.items)) throw new Error('缺少作业列表 items');
+  if (!isObj(data) || !Array.isArray(dayItemsFromPayload(data))) {
+    throw new Error('内容不是有效的作业数据');
+  }
   validateGlobalData(data);
 }
 
 function applyGlobalData(data) {
   if (!data) return;
-  if (data.config) config = normalizeConfig(data.config, DEFAULT_CFG);
-  if (data.prefs) prefs = sanitizePrefs(data.prefs);
-  security = data.security ? sanitizeSecurity(data.security) : sanitizeSecurity(null);
-  if (data.voice && typeof data.voice.b64 === 'string' && data.voice.b64) {
-    customVoice = { name: data.voice.name || '自定义语音', b64: data.voice.b64 };
+  const src = migrateGlobalData(data);
+  if (src.config) config = normalizeConfig(src.config, DEFAULT_CFG);
+  if (src.prefs) prefs = sanitizePrefs(src.prefs);
+  security = src.security ? sanitizeSecurity(src.security) : sanitizeSecurity(null);
+  if (src.classIsland && isObj(src.classIsland) && isObj(src.classIsland.schedule)) {
+    classIsland = {
+      schedule: sanitizeClassIslandSchedule(src.classIsland.schedule),
+      folder: String(src.classIsland.folder || ''),
+      profileName: String(src.classIsland.profileName || ''),
+      updatedAt: Number(src.classIsland.updatedAt) || 0,
+      error: ''
+    };
+  } else if (src.classIsland === null) {
+    classIsland = { schedule: null, folder: '', profileName: '', updatedAt: 0, error: '' };
+  }
+  if (src.voice && typeof src.voice.b64 === 'string' && src.voice.b64) {
+    customVoice = { name: src.voice.name || '自定义语音', b64: src.voice.b64 };
   } else {
     customVoice = null;
   }
@@ -3059,10 +3762,14 @@ async function initServerMode() {
       if (choice === 'restore' && dayBackupOk) dayData = state.dayBackup;
       integrityChanged = true;
     }
-    if (globalData) applyGlobalData(globalData);
+    if (globalData) {
+      globalData = migrateGlobalData(globalData);
+      applyGlobalData(globalData);
+    }
     if (!globalData || !globalData.config) await loadBundledConfig();
     const nextToday = state.date || today;
-    const nextItems = dayData ? sanitizeItems(dayData.items) : [];
+    let nextItems = dayData ? sanitizeItems(dayItemsFromPayload(dayData), nextToday) : [];
+    if (!nextItems.length && globalData) nextItems = sanitizeItems(dayItemsFromPayload(globalData), nextToday);
     serverMode = true;
     shutdownToken = String(state.shutdownToken || '');
     today = nextToday;
@@ -3077,6 +3784,11 @@ async function initServerMode() {
     updateClock();
     refreshAudioUrls();
     refreshDataUI();
+    if (legacyDataMigrated) {
+      legacyDataMigrated = false;
+      toast('已自动兼容旧版数据格式');
+      setTimeout(() => { saveNow(false); }, 120);
+    }
     if (integrityChanged) setTimeout(() => { saveNow(false); }, 120);
     return true;
   } catch (e) {
@@ -3303,10 +4015,8 @@ async function connectDataFolder() {
         dayData = await readJsonFromDir(dayDir, DATA_DAY_FILE);
         dayBackup = await readJsonFromDir(dayDir, DATA_DAY_BACKUP);
         if (dayData) {
-          if (!Array.isArray(dayData.items)) throw new Error(`${today}/${DATA_DAY_FILE} 缺少 items`);
-          dayItems = sanitizeItems(dayData.items);
+          dayItems = sanitizeItems(dayItemsFromPayload(dayData), today);
         }
-        if (dayBackup && !Array.isArray(dayBackup.items)) throw new Error(`${today}/${DATA_DAY_BACKUP} 缺少 items`);
       }
     } catch (e) {
       throw new Error('读取文件夹失败：' + (e.message || '未知错误'));
@@ -3339,7 +4049,9 @@ async function connectDataFolder() {
     }
 
     if (globalData) applyGlobalData(globalData);
-    items = dayData ? sanitizeItems(dayData.items || []) : [];
+    items = dayData
+      ? sanitizeItems(dayItemsFromPayload(dayData), today)
+      : (globalData ? sanitizeItems(dayItemsFromPayload(globalData), today) : []);
     const hasDataAfterCheck = !!globalData || !!dayData;
     if (hasDataAfterCheck) { /* loaded */ }
     autoPlayed.clear();
@@ -3385,10 +4097,11 @@ function applyCombinedData(data) {
   stopListening();
   validateCombinedData(data);
   applyGlobalData(data);
-  items = sanitizeItems(data.items || []);
+  items = sanitizeItems(dayItemsFromPayload(data));
   configSource = '导入的数据文件（未连接）';
   dirty = true;
   autoPlayed.clear();
+  autoWarned.clear();
   applyConfig();
   renderBoard();
   updateClock();
@@ -3521,7 +4234,7 @@ function ensureListenGraph() {
     try {
       listenSource = ctx.createMediaElementSource($('#listenAudio'));
       listenAnalyser = ctx.createAnalyser();
-      listenAnalyser.fftSize = 256;
+      listenAnalyser.fftSize = 512;
       listenAnalyser.smoothingTimeConstant = 0.82;
       listenSource.connect(listenAnalyser);
       listenAnalyser.connect(ctx.destination);
@@ -3535,6 +4248,8 @@ function ensureListenGraph() {
 
 function drawSpectrum() {
   if (!listeningActive) return;
+  const audioRef = $('#listenAudio');
+  if (audioRef && audioRef.paused) { listenRaf = null; return; }
   const frameNow = performance.now();
   if (frameNow - (drawSpectrum._last || 0) < 33) {
     listenRaf = requestAnimationFrame(drawSpectrum);
@@ -3570,9 +4285,35 @@ function drawSpectrum() {
 
   if (analyser && listenData) {
     analyser.getByteFrequencyData(listenData);
+    const bins = listenData.length;
+    const nyquist = ((audioCtx && audioCtx.sampleRate) || 44100) / 2;
+    const minHz = 40;
+    const maxHz = Math.min(4000, nyquist);
+    if (spectrumSmoothed.length !== bars) spectrumSmoothed = new Float32Array(bars);
+    const values = new Array(bars);
     for (let i = 0; i < bars; i++) {
-      const idx = Math.floor(Math.pow(i / bars, 1.6) * (listenData.length - 1));
-      const value = Math.pow(listenData[idx] / 255, 1.35);
+      const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
+      const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
+      const b0 = Math.min(bins - 1, Math.max(0, Math.floor(f0 / nyquist * bins)));
+      const b1 = Math.min(bins, Math.max(b0 + 1, Math.ceil(f1 / nyquist * bins)));
+      let peak = 0;
+      let sum = 0;
+      let count = 0;
+      for (let b = b0; b < b1; b++) {
+        const v = listenData[b];
+        if (v > peak) peak = v;
+        sum += v;
+        count++;
+      }
+      const avg = count ? sum / count : 0;
+      const raw = Math.pow((peak * 0.65 + avg * 0.35) / 255, 1.2);
+      const prev = spectrumSmoothed[i] || 0;
+      const next = raw > prev ? prev + (raw - prev) * 0.55 : prev + (raw - prev) * 0.16;
+      spectrumSmoothed[i] = next;
+      values[i] = next;
+    }
+    for (let i = 0; i < bars; i++) {
+      const value = values[i];
       const h = Math.max(4, value * maxH);
       const x = i * (barWidth + gap);
       const y = height - h;
@@ -3594,8 +4335,7 @@ function drawSpectrum() {
     topGradient.addColorStop(1, 'rgba(191,90,242,.35)');
     ctx2d.fillStyle = topGradient;
     for (let i = 0; i < bars; i++) {
-      const idx = Math.floor(Math.pow(i / bars, 1.6) * (listenData.length - 1));
-      const value = Math.pow(listenData[idx] / 255, 1.35);
+      const value = values[i];
       const h = Math.max(3, value * maxH) * 0.52;
       const x = i * (barWidth + gap);
       ctx2d.fillRect(x, 0, barWidth, h);
@@ -3626,18 +4366,18 @@ function applySpectrumOpacity(value) {
 async function startListening(item) {
   if (!item || !item.audio) {
     toast('这项作业没有听力音频');
-    return;
+    return false;
   }
   if (micOn) stopMic();
   const url = await getAudioUrl(item);
   if (!url) {
     toast('没有找到听力音频文件，请重新选择');
-    return;
+    return false;
   }
   if (previewAudio) { previewAudio.pause(); previewAudio = null; }
   listeningActive = true;
   listeningItem = item;
-  autoPlayed.add(item.id);
+  spectrumSmoothed = new Float32Array(0);
   $('#listenTitle').textContent = `${item.subject}${config.listening.title_suffix}`;
   $('#listenSub').textContent = item.audio.name || item.content;
   $('#listenTime').textContent = '00:00 / --:--';
@@ -3665,10 +4405,14 @@ async function startListening(item) {
     await audio.play();
   } catch (e) {
     toast('浏览器阻止了自动播放，请点击播放按钮');
+    updateListenButton();
+    return false;
   }
   updateListenButton();
+  dismissNotice('auto-warn:' + item.id);
   if ($('#alarmOverlay').classList.contains('is-open')) hideAlarm();
-  drawSpectrum();
+  if (!listenRaf) drawSpectrum();
+  return true;
 }
 
 function stopListening() {
@@ -3692,16 +4436,39 @@ function stopListening() {
 }
 
 function checkAutoAudio() {
-  if (listeningActive) return;
-  const now = nowDate();
-  const hhmm = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
   for (const item of todayItems()) {
-    if (item.done || !item.audio || !item.audio.autoPlay) continue;
-    if (autoPlayed.has(item.id)) continue;
-    if (item.audio.autoPlay === hhmm) {
-      autoPlayed.add(item.id);
-      startListening(item);
-      break;
+    if (!item.audio || !item.audio.autoPlay) continue;
+    if (item.publishAt && item.publishAt > nowMs()) continue;
+    const key = `${item.id}|${item.audio.autoPlay}|${today}`;
+    const dueMs = timestampForMinutes(toMin(item.audio.autoPlay));
+    const now = nowMs();
+    if (now > dueMs + 10 * 60 * 1000) {
+      if (!autoPlayed.has(key)) autoPlayed.add(key);
+      dismissNotice('auto-warn:' + item.id);
+      continue;
+    }
+    const leadMs = (config.listening.reminder_seconds || 60) * 1000;
+    if (now >= dueMs - leadMs && now < dueMs && !autoWarned.has(key)) {
+      autoWarned.add(key);
+      publishNotice({
+        key: 'auto-warn:' + item.id,
+        kicker: 'LISTENING · 听力预告',
+        text: `即将播放听力，请做好准备。\n即将播放：${item.audio.name || item.content}`,
+        countdownTo: dueMs,
+        duration: 8
+      });
+    }
+    if (now >= dueMs && !autoPlayed.has(key)) {
+      const waitUntil = autoRetry.get(key) || 0;
+      if (now >= waitUntil) {
+        autoPlayed.add(key);
+        Promise.resolve(startListening(item)).then(ok => {
+          if (!ok) {
+            autoPlayed.delete(key);
+            autoRetry.set(key, nowMs() + 5000);
+          }
+        }).catch(() => { autoPlayed.delete(key); autoRetry.set(key, nowMs() + 5000); });
+      }
     }
   }
 }
@@ -3742,7 +4509,7 @@ async function handleDataImport(file) {
   if (!file) return;
   try {
     const text = await readFileText(file);
-    const data = JSON.parse(text);
+    const data = parseJsonLoose(text);
     validateCombinedData(data);
     if (items.length || dirty) {
       const ok = await askConfirm('导入今日数据', '当前页面上的作业与设置将被文件内容替换。', '导入');
@@ -3752,7 +4519,9 @@ async function handleDataImport(file) {
     rootName = '';
     dataError = '';
     lastSavedAt = 0;
+    legacyDataMigrated = false;
     applyCombinedData(data);
+    if (legacyDataMigrated) { toast('已自动兼容旧版数据格式'); legacyDataMigrated = false; }
     refreshDataUI();
     closeModal('dataModal');
     toast('数据已导入；尚未连接数据文件夹');
@@ -3868,17 +4637,18 @@ function applyTheme() {
 function applyViewState() {
   document.body.classList.toggle('hide-cursor', !!prefs.hideCursor);
   document.body.classList.toggle('subject-view', !!prefs.subjectView);
+  document.body.classList.toggle('anim-more', !!prefs.experimentalMoreAnimations && !prefs.experimentalReduceAnimations);
+  document.body.classList.toggle('anim-reduce', !!prefs.experimentalReduceAnimations);
+  document.body.classList.toggle('dynamic-font', !!prefs.experimentalDynamicFont);
   const hideBtn = $('#hideCursorBtn');
   if (hideBtn) {
     hideBtn.classList.toggle('is-on', !!prefs.hideCursor);
-    const state = hideBtn.querySelector('.state');
-    if (state) state.textContent = prefs.hideCursor ? '开启' : '关闭';
+    hideBtn.setAttribute('aria-pressed', prefs.hideCursor ? 'true' : 'false');
   }
   const subjectBtn = $('#subjectViewBtn');
   if (subjectBtn) {
     subjectBtn.classList.toggle('is-on', !!prefs.subjectView);
-    const state = subjectBtn.querySelector('.state');
-    if (state) state.textContent = prefs.subjectView ? '开启' : '关闭';
+    subjectBtn.setAttribute('aria-pressed', prefs.subjectView ? 'true' : 'false');
   }
 }
 
@@ -4043,6 +4813,20 @@ function applyExperimental() {
   if (glassInput) glassInput.checked = glassOn;
   const shutdownInput = $('#setExperimentalShutdown');
   if (shutdownInput) shutdownInput.checked = !!prefs.experimentalShutdown;
+  const map = {
+    setExperimentalMoreAnim: 'experimentalMoreAnimations',
+    setExperimentalReduceAnim: 'experimentalReduceAnimations',
+    setExperimentalNoContext: 'experimentalNoContextMenu',
+    setExperimentalAutoDone: 'experimentalAutoDone',
+    setExperimentalDynamicFont: 'experimentalDynamicFont'
+  };
+  for (const [id, key] of Object.entries(map)) {
+    const input = document.getElementById(id);
+    if (input) input.checked = !!prefs[key];
+  }
+  document.body.classList.toggle('anim-more', !!prefs.experimentalMoreAnimations && !prefs.experimentalReduceAnimations);
+  document.body.classList.toggle('anim-reduce', !!prefs.experimentalReduceAnimations);
+  document.body.classList.toggle('dynamic-font', !!prefs.experimentalDynamicFont);
   syncSwitchStates();
 }
 
@@ -4085,7 +4869,8 @@ function applyConfig() {
   const rateSelect = $('#listenRate');
   if (rateSelect) {
     const current = rateSelect.value || String(config.listening.default_rate);
-    rateSelect.innerHTML = config.listening.speeds.map(rate =>
+    const ordered = [...config.listening.speeds].sort((a, b) => b - a);
+    rateSelect.innerHTML = ordered.map(rate =>
       `<option value="${rate}"${Number(rate) === Number(current) ? ' selected' : ''}>${rate}×</option>`
     ).join('');
   }
@@ -4143,9 +4928,9 @@ async function handleBackupFile(file) {
   if (!file) return;
   try {
     const text = await readFileText(file);
-    const data = JSON.parse(text);
-    const arr = Array.isArray(data) ? data : data.items;
-    if (!Array.isArray(arr)) throw new Error('备份文件里没有作业数据');
+    const data = parseJsonLoose(text);
+    const arr = dayItemsFromPayload(data);
+    if (!arr.length) throw new Error('备份文件里没有作业数据');
     const clean = sanitizeItems(arr);
     const ids = new Set(items.map(item => item.id));
     let added = 0;
@@ -4212,6 +4997,218 @@ function toast(message, options = {}) {
   }
   box.classList.add('is-on');
   toastTimer = setTimeout(() => box.classList.remove('is-on'), options.duration || 3600);
+}
+
+/* ============================================================
+ * 通知系统 / 定时提醒 / 定时答案 / 到时自动已收
+ * ============================================================ */
+function publishNotice(options = {}) {
+  const stack = $('#noticeStack');
+  if (!stack) return null;
+  const key = options.key ? String(options.key) : uid();
+  if (activeNotices.has(key)) return activeNotices.get(key);
+  while (activeNotices.size >= 4) {
+    const first = activeNotices.keys().next().value;
+    dismissNotice(first, true);
+  }
+  const el = document.createElement('div');
+  el.className = 'notice';
+  el.dataset.key = key;
+  const body = document.createElement('div');
+  body.className = 'notice-body';
+  const kickerEl = document.createElement('div');
+  kickerEl.className = 'notice-kicker';
+  kickerEl.textContent = options.kicker || 'NOTICE · 通知';
+  body.appendChild(kickerEl);
+  const textEl = document.createElement('div');
+  textEl.className = 'notice-text';
+  textEl.textContent = String(options.text || '');
+  if (!textEl.textContent) textEl.hidden = true;
+  body.appendChild(textEl);
+  const countEl = document.createElement('div');
+  countEl.className = 'notice-count';
+  countEl.hidden = true;
+  body.appendChild(countEl);
+  if (options.image) {
+    const img = document.createElement('img');
+    img.className = 'notice-image';
+    img.alt = '答案图片';
+    img.src = options.image;
+    body.appendChild(img);
+  }
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'notice-close';
+  close.setAttribute('aria-label', '关闭通知');
+  close.textContent = '×';
+  close.addEventListener('click', () => dismissNotice(key));
+  el.appendChild(body);
+  el.appendChild(close);
+  stack.appendChild(el);
+  const entry = {
+    key, el, countEl,
+    startedAt: nowMs(),
+    countdownTo: Number.isFinite(options.countdownTo) ? options.countdownTo : null,
+    duration: Number.isFinite(options.duration) ? Math.max(1, options.duration) : (config.notices.default_seconds || 10),
+    timedOutAt: 0,
+    dismissing: false
+  };
+  activeNotices.set(key, entry);
+  requestAnimationFrame(() => el.classList.add('is-on'));
+  updateNotices();
+  return entry;
+}
+
+function removeNoticeElement(entry) {
+  if (!entry || entry.dismissing) return;
+  entry.dismissing = true;
+  entry.el.classList.remove('is-on');
+  entry.el.classList.add('is-leaving');
+  const key = entry.key;
+  setTimeout(() => {
+    entry.el.remove();
+    if (activeNotices.get(key) === entry) activeNotices.delete(key);
+  }, 340);
+}
+
+function dismissNotice(key, immediate = false) {
+  const entry = activeNotices.get(key);
+  if (!entry) return;
+  if (immediate) {
+    entry.el.remove();
+    activeNotices.delete(key);
+    return;
+  }
+  removeNoticeElement(entry);
+}
+
+function updateNotices() {
+  const now = nowMs();
+  for (const entry of [...activeNotices.values()]) {
+    if (entry.dismissing) continue;
+    if (entry.countdownTo != null) {
+      const diff = entry.countdownTo - now;
+      entry.countEl.hidden = false;
+      entry.countEl.textContent = diff > 0 ? `倒计时 ${fmtDur(diff)}` : '时间到';
+      if (diff <= 0 && !entry.timedOutAt) entry.timedOutAt = now;
+      if (entry.timedOutAt && now - entry.timedOutAt >= entry.duration * 1000) removeNoticeElement(entry);
+    } else if (now - entry.startedAt >= entry.duration * 1000) {
+      removeNoticeElement(entry);
+    }
+  }
+}
+
+function openNoticeModal() {
+  const text = $('#noticeText');
+  if (text) text.value = '';
+  const count = $('#noticeCountdown');
+  if (count) count.value = '0';
+  const duration = $('#noticeDuration');
+  if (duration) duration.value = String(config.notices.default_seconds || 10);
+  showModal('noticeModal');
+  setTimeout(() => { if (text) text.focus(); }, 80);
+}
+
+function publishManualNotice() {
+  const text = ($('#noticeText').value || '').trim();
+  if (!text) { toast('请先填写通知内容'); return; }
+  const minutes = Math.max(0, Number($('#noticeCountdown').value) || 0);
+  const duration = Math.max(3, Number($('#noticeDuration').value) || config.notices.default_seconds || 10);
+  publishNotice({
+    kicker: 'NOTICE · 通知',
+    text,
+    countdownTo: minutes > 0 ? nowMs() + minutes * 60000 : null,
+    duration
+  });
+  closeModal('noticeModal');
+  toast('通知已发布');
+}
+
+function checkScheduledNotices() {
+  if (!config || !config.notices) return;
+  const now = nowMs();
+  const date = nowDate();
+  const dayKey = todayKey(date);
+  if (dayKey !== noticeDayKey) {
+    noticeDayKey = dayKey;
+    firedScheduleKeys.clear();
+    autoWarned.clear();
+    autoRetry.clear();
+  }
+  for (const item of config.notices.reminders || []) {
+    if (!item || !item.enabled || !isTime(item.time)) continue;
+    const target = timestampForMinutes(toMin(item.time));
+    const key = `rem:${dayKey}:${item.id}:${item.time}`;
+    if (firedScheduleKeys.has(key)) continue;
+    const startAt = item.countdown ? target - Math.max(0, item.lead || 0) * 60000 : target;
+    if (now < startAt) continue;
+    if (now > target + 30 * 60000) { firedScheduleKeys.add(key); continue; }
+    firedScheduleKeys.add(key);
+    const text = (item.text || `时间到了：${item.time}`).replace(/\{time\}/g, item.time);
+    publishNotice({
+      key,
+      kicker: 'REMINDER · 定时提醒',
+      text,
+      countdownTo: item.countdown ? target : null,
+      duration: config.notices.default_seconds || 10
+    });
+  }
+  for (const item of config.notices.answers || []) {
+    if (!item || !item.enabled || !isTime(item.time)) continue;
+    const target = timestampForMinutes(toMin(item.time));
+    const key = `ans:${dayKey}:${item.id}:${item.time}`;
+    if (firedScheduleKeys.has(key)) continue;
+    if (now < target) continue;
+    if (now > target + 30 * 60000) { firedScheduleKeys.add(key); continue; }
+    if (!item.text && !item.image) { firedScheduleKeys.add(key); continue; }
+    firedScheduleKeys.add(key);
+    publishNotice({
+      key,
+      kicker: 'ANSWER · 定时答案',
+      text: item.text || '',
+      image: item.image || '',
+      duration: item.duration || 20
+    });
+  }
+}
+
+function checkAutoDone() {
+  if (!config || !prefs.experimentalAutoDone) return;
+  const now = nowMs();
+  const nowD = nowDate();
+  const dueItems = [];
+  for (const item of todayItems()) {
+    if (item.done || item.archived) continue;
+    if (item.publishAt && item.publishAt > now) continue;
+    if (noTimeKind(item.kind)) continue;
+    if (item.kind === 'WE') continue;
+    if (isWeekendDate(nowD)) {
+      if (item.kind !== 'AM') continue;
+    } else {
+      if (item.kind === 'AM') continue;
+      if (item.kind === 'BS' && !isReturnDayDate(nowD)) continue;
+    }
+    const info = dueInfo(item);
+    if (!info || info.dueAt > now) continue;
+    if (info.dueAt < autoDoneArmAt - 120000) continue;
+    dueItems.push(item);
+  }
+  if (!dueItems.length) return;
+  const lines = [];
+  for (const item of dueItems) {
+    item.done = true;
+    item.doneAt = now;
+    lines.push(`收${item.subject} ${item.content}`);
+  }
+  saveItems();
+  renderBoard();
+  const shown = lines.slice(0, 8);
+  if (lines.length > 8) shown.push(`…等 ${lines.length} 项`);
+  publishNotice({
+    kicker: 'AUTO · 到点自动已收',
+    text: shown.join('\n'),
+    duration: Math.max(6, Math.min(30, 4 + lines.length * 2))
+  });
 }
 
 function askPassword(options = {}) {
@@ -4695,6 +5692,10 @@ function bindEvents() {
   $('#addBtn').addEventListener('click', () => openAdd());
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#fsBtn').addEventListener('click', toggleFullscreen);
+  const seewoBoardBtn = $('#seewoBoardBtn');
+  if (seewoBoardBtn) seewoBoardBtn.addEventListener('click', () => openSeewoApp('board'));
+  const seewoCamBtn = $('#seewoCamBtn');
+  if (seewoCamBtn) seewoCamBtn.addEventListener('click', () => openSeewoApp('visualizer'));
 
   $$('[data-close]').forEach(btn => {
     btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
@@ -4930,7 +5931,7 @@ function bindEvents() {
       const duration = audio ? audio.duration : NaN;
       if (!Number.isFinite(duration) || duration <= 0) return;
       const pct = clamp(Number(listenSeek.value) / 1000, 0, 1);
-      audio.currentTime = pct * duration;
+      try { audio.currentTime = pct * duration; } catch (e) { /* metadata not ready */ }
       listenSeek.style.setProperty('--seek', (pct * 100) + '%');
       $('#listenTime').textContent = `${fmtClock(audio.currentTime)} / ${fmtClock(duration)}`;
     };
@@ -4938,6 +5939,8 @@ function bindEvents() {
     listenSeek.addEventListener('input', () => { listenSeeking = true; applySeek(); });
     listenSeek.addEventListener('change', () => { applySeek(); listenSeeking = false; syncListenProgress(); });
     listenSeek.addEventListener('pointerup', () => { listenSeeking = false; syncListenProgress(); });
+    window.addEventListener('pointerup', () => { if (listenSeeking) { listenSeeking = false; syncListenProgress(); } });
+    listenSeek.addEventListener('keyup', () => { listenSeeking = false; syncListenProgress(); });
   }
   $('#moreBtn').addEventListener('click', event => {
     event.stopPropagation();
@@ -4980,6 +5983,96 @@ function bindEvents() {
     syncSwitchStates();
     toast(prefs.experimentalShutdown ? '长按关机手势已开启' : '长按关机手势已关闭');
   });
+  $('#setExperimentalMoreAnim').addEventListener('change', event => {
+    prefs.experimentalMoreAnimations = !!event.target.checked;
+    savePrefs();
+    applyViewState();
+    syncSwitchStates();
+    renderBoard();
+    toast(prefs.experimentalMoreAnimations ? '更多动画效果已开启' : '已关闭更多动画效果');
+  });
+  $('#setExperimentalReduceAnim').addEventListener('change', event => {
+    prefs.experimentalReduceAnimations = !!event.target.checked;
+    savePrefs();
+    applyViewState();
+    syncSwitchStates();
+    toast(prefs.experimentalReduceAnimations ? '已减弱动画效果' : '已恢复默认动画');
+  });
+  $('#setExperimentalNoContext').addEventListener('change', event => {
+    prefs.experimentalNoContextMenu = !!event.target.checked;
+    savePrefs();
+    syncSwitchStates();
+    toast(prefs.experimentalNoContextMenu ? '已禁用右键菜单' : '已恢复右键菜单');
+  });
+  $('#setExperimentalAutoDone').addEventListener('change', event => {
+    prefs.experimentalAutoDone = !!event.target.checked;
+    if (prefs.experimentalAutoDone) autoDoneArmAt = nowMs();
+    savePrefs();
+    syncSwitchStates();
+    toast(prefs.experimentalAutoDone ? '到点自动标记已收已开启' : '到点自动标记已收已关闭');
+  });
+  $('#setExperimentalDynamicFont').addEventListener('change', event => {
+    prefs.experimentalDynamicFont = !!event.target.checked;
+    savePrefs();
+    applyViewState();
+    syncSwitchStates();
+    renderBoard();
+    toast(prefs.experimentalDynamicFont ? '按学科分类动态字号已开启' : '已使用固定字号');
+  });
+  $('#notifyOpenBtn').addEventListener('click', () => { closeMoreMenu(); openNoticeModal(); });
+  $('#settingsNotifyBtn').addEventListener('click', openNoticeModal);
+  $('#publishNoticeBtn').addEventListener('click', publishManualNotice);
+  $('#addReminderBtn').addEventListener('click', addReminderRow);
+  $('#addAnswerBtn').addEventListener('click', addAnswerRow);
+  $('#reminderEditor').addEventListener('click', event => {
+    const del = event.target.closest('[data-rem-del]');
+    if (!del) return;
+    const row = del.closest('.schedule-row');
+    if (row) row.remove();
+    scheduleSettingsAutosave();
+  });
+  $('#answerEditor').addEventListener('click', event => {
+    const del = event.target.closest('[data-ans-del]');
+    if (del) {
+      const row = del.closest('.schedule-row');
+      if (row) {
+        answerImageDrafts.delete(row.getAttribute('data-ans-id'));
+        row.remove();
+      }
+      scheduleSettingsAutosave();
+      return;
+    }
+    const pick = event.target.closest('[data-ans-pick]');
+    if (pick) {
+      answerPickRowId = pick.getAttribute('data-ans-pick') || '';
+      $('#answerFileInput').click();
+    }
+  });
+  $('#answerFileInput').addEventListener('change', async event => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file || !answerPickRowId) return;
+    try {
+      const dataUrl = await compressAnswerImage(file);
+      answerImageDrafts.set(answerPickRowId, dataUrl);
+      const row = document.querySelector(`#answerEditor .schedule-row[data-ans-id="${CSS.escape(answerPickRowId)}"]`);
+      if (row) {
+        const thumb = row.querySelector('.ans-thumb');
+        if (thumb) { thumb.src = dataUrl; thumb.hidden = false; }
+      }
+      saveSettingsInternal(false, true);
+      toast('答案图片已加入');
+    } catch (e) {
+      toast('图片处理失败：' + (e.message || '未知错误'), { duration: 5200 });
+    }
+    answerPickRowId = '';
+  });
+  $('#classIslandPickBtn').addEventListener('click', () => $('#classIslandDirInput').click());
+  $('#classIslandDirInput').addEventListener('change', event => {
+    const files = event.target.files;
+    importClassIslandFolder(files).catch(() => {});
+    event.target.value = '';
+  });
   $('#subjectViewBtn').addEventListener('click', () => {
     prefs.subjectView = !prefs.subjectView;
     savePrefs();
@@ -4996,15 +6089,31 @@ function bindEvents() {
     });
   });
   document.addEventListener('pointermove', event => {
-    const target = event.target;
-    if (!target || !target.closest) return;
-    const surface = target.closest('.group,.special-card,.done-block,.subject-column,.modal,.sound-dock,.more-menu,.storage-banner');
-    if (!surface) return;
-    const rect = surface.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    surface.style.setProperty('--gx', (((event.clientX - rect.left) / rect.width) * 100).toFixed(1) + '%');
-    surface.style.setProperty('--gy', (((event.clientY - rect.top) / rect.height) * 100).toFixed(1) + '%');
+    if (!prefs.experimentalGlass) return;
+    if (pointerSpotlightQueued) { pointerSpotlightEvent = event; return; }
+    pointerSpotlightQueued = true;
+    pointerSpotlightEvent = event;
+    requestAnimationFrame(() => {
+      pointerSpotlightQueued = false;
+      const ev = pointerSpotlightEvent;
+      pointerSpotlightEvent = null;
+      if (!ev) return;
+      const target = ev.target;
+      if (!target || !target.closest) return;
+      const surface = target.closest('.group,.special-card,.done-block,.subject-column,.modal,.sound-dock,.more-menu,.storage-banner');
+      if (!surface) return;
+      const rect = surface.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      surface.style.setProperty('--gx', (((ev.clientX - rect.left) / rect.width) * 100).toFixed(1) + '%');
+      surface.style.setProperty('--gy', (((ev.clientY - rect.top) / rect.height) * 100).toFixed(1) + '%');
+    });
   }, { passive: true });
+  document.addEventListener('contextmenu', event => {
+    if (!prefs.experimentalNoContextMenu) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('input,textarea,[contenteditable="true"]')) return;
+    event.preventDefault();
+  });
   document.addEventListener('click', event => {
     const menu = $('#moreMenu');
     if (!menu || !menu.classList.contains('is-open')) return;
@@ -5022,6 +6131,9 @@ function bindEvents() {
     const audio = $('#listenAudio');
     if (!audio) return;
     if (audio.paused) {
+      if (audio.ended || (Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - 0.05)) {
+        try { audio.currentTime = 0; } catch (e) { /* ignore */ }
+      }
       const ctx = getAudioCtx();
       if (ctx) ctx.resume().catch(() => {});
       audio.play().catch(() => toast('无法播放这个音频'));
@@ -5031,13 +6143,19 @@ function bindEvents() {
   });
   const listenAudio = $('#listenAudio');
   if (listenAudio) {
-    listenAudio.addEventListener('play', updateListenButton);
+    listenAudio.addEventListener('play', () => {
+      updateListenButton();
+      if (listeningActive && !listenRaf) drawSpectrum();
+    });
     listenAudio.addEventListener('pause', updateListenButton);
     listenAudio.addEventListener('loadedmetadata', updateListenButton);
     listenAudio.addEventListener('timeupdate', updateListenButton);
     listenAudio.addEventListener('durationchange', updateListenButton);
     listenAudio.addEventListener('loadedmetadata', syncListenProgress);
-    listenAudio.addEventListener('ended', stopListening);
+    listenAudio.addEventListener('ended', () => {
+      updateListenButton();
+      syncListenProgress();
+    });
   }
 
   $('#suggestChips').addEventListener('click', event => {
@@ -5275,7 +6393,7 @@ function bindEvents() {
     else if (key === 'f') { event.preventDefault(); toggleFullscreen(); }
   });
 
-  window.addEventListener('resize', () => { drawHistory(); });
+  window.addEventListener('resize', () => { drawHistory(); if (prefs.experimentalDynamicFont) applySubjectDynamicFont(); });
   window.addEventListener('beforeunload', event => {
     if (micStream) micStream.getTracks().forEach(track => track.stop());
     if (dirty) {
@@ -5297,67 +6415,93 @@ function toggleFullscreen() {
   }
 }
 
+async function openSeewoApp(appId) {
+  const name = appId === 'visualizer' ? '希沃视频展台' : '希沃白板';
+  if (!serverMode) {
+    toast(`仅通过「启动作业板」本地服务启动时可以打开${name}`, { duration: 5200 });
+    return;
+  }
+  try {
+    const response = await fetch('/api/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: appId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    toast(`已打开${name}`);
+  } catch (e) {
+    toast(`打开${name}失败：` + (e.message || '未找到程序'), { duration: 6200 });
+  }
+}
+
 /* ============================================================
  * 数据装载 / 初始化
  * ============================================================ */
-function sanitizeItems(list) {
-  if (!Array.isArray(list)) return [];
+function sanitizeItems(list, dayHint = '') {
+  const source = Array.isArray(list) ? list : dayItemsFromPayload(list);
+  if (!Array.isArray(source)) return [];
   const out = [];
-  for (const raw of list) {
-    if (!isObj(raw)) continue;
-    const subject = String(raw.subject || '').trim();
-    const content = String(raw.content || '').trim();
-    if (!subject || !content) continue;
-    const hasDue = !!(raw.session || raw.customTime);
-    const idText = String(raw.id || '');
-    const recoveredCarry = raw.carried && idText.startsWith('carry_WE_') ? 'WE'
-      : (raw.carried && idText.startsWith('carry_BS_') ? 'BS' : null);
-    const carriedKind = ['WE', 'BS'].includes(raw.carriedKind) ? raw.carriedKind : recoveredCarry;
+  const usedIds = new Set();
+  source.forEach((raw, index) => {
+    const migrated = migrateItem(raw, index, dayHint);
+    if (!migrated) return;
+    if (migrated.migrated) legacyDataMigrated = true;
+    const value = migrated.value;
+    const hasDue = !!(value.session || value.customTime);
+    let id = value.id;
+    if (!id || usedIds.has(id)) {
+      id = uid();
+      legacyDataMigrated = true;
+    }
+    usedIds.add(id);
+    const recoveredCarry = value.carried && id.startsWith('carry_WE_') ? 'WE'
+      : (value.carried && id.startsWith('carry_BS_') ? 'BS' : null);
+    const carriedKind = ['WE', 'BS'].includes(value.carriedKind) ? value.carriedKind : recoveredCarry;
     out.push({
-      id: raw.id ? String(raw.id) : uid(),
-      day: raw.day ? String(raw.day) : todayKey(),
-      subject,
-      content: content.slice(0, 90),
-      session: raw.session ? String(raw.session) : null,
-      customTime: raw.customTime && isTime(String(raw.customTime)) ? String(raw.customTime) : null,
-      kind: ['WE', 'BS', 'AM'].includes(raw.kind) ? raw.kind : carriedKind,
-      carried: !!raw.carried,
+      id,
+      day: value.day || dayHint || todayKey(),
+      subject: value.subject,
+      content: value.content.slice(0, 90),
+      session: value.session ? String(value.session) : null,
+      customTime: value.customTime,
+      kind: value.kind || carriedKind,
+      carried: value.carried,
       carriedKind,
-      sourceDay: raw.sourceDay ? String(raw.sourceDay) : null,
-      sourceId: raw.sourceId ? String(raw.sourceId) : null,
-      advance: raw.advance == null ? null : Math.round(clamp(Number(raw.advance) || 0, 0, 120)),
-      audio: raw.audio && typeof raw.audio.file === 'string'
-        ? {
-            name: String(raw.audio.name || '听力音频'),
-            file: String(raw.audio.file),
-            autoPlay: isTime(raw.audio.autoPlay) ? raw.audio.autoPlay : null
-          }
-        : null,
-      done: hasDue ? !!raw.done : false,
-      doneAt: hasDue && raw.doneAt ? Number(raw.doneAt) : null,
-      archived: !!raw.archived,
-      archivedAt: raw.archivedAt ? Number(raw.archivedAt) : null,
-      history: Array.isArray(raw.history) ? raw.history.slice(-20).map(entry => ({
+      sourceDay: value.sourceDay,
+      sourceId: value.sourceId,
+      advance: value.advance,
+      audio: value.audio,
+      done: hasDue ? !!value.done : false,
+      doneAt: hasDue && value.doneAt ? value.doneAt : null,
+      archived: !!value.archived,
+      archivedAt: value.archivedAt || null,
+      history: (Array.isArray(value.history) ? value.history.slice(-20) : []).map(entry => ({
         at: Number(entry && entry.at) || 0,
         by: String((entry && entry.by) || '编辑'),
-        before: entry && entry.before ? {
-          content: String(entry.before.content || ''),
-          session: entry.before.session || null,
-          customTime: entry.before.customTime || null,
+        before: isObj(entry && entry.before) ? {
+          content: String(entry.before.content || entry.before.text || ''),
+          session: entry.before.session || entry.before.period || null,
+          customTime: entry.before.customTime || entry.before.custom_time || null,
           advance: entry.before.advance ?? null,
-          subject: String(entry.before.subject || '')
+          subject: String(entry.before.subject || entry.before.subjectName || '')
         } : null
-      })) : [],
-      order: Number.isFinite(Number(raw.order)) ? Number(raw.order) : 0,
-      createdAt: Number(raw.createdAt) || Date.now(),
-      publishAt: Number(raw.publishAt) > 0 ? Number(raw.publishAt) : null
+      })),
+      order: value.order,
+      createdAt: value.createdAt,
+      publishAt: value.publishAt
     });
-  }
+  });
   return out;
 }
 
 function sanitizePrefs(raw) {
-  if (!isObj(raw)) return { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
+  if (!isObj(raw)) return {
+    subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
+    experimentalGlass: false, experimentalShutdown: false,
+    experimentalMoreAnimations: false, experimentalReduceAnimations: false,
+    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+  };
   const out = { ...raw };
   if (!isObj(out.subjects)) out.subjects = {};
   out.lastSubject = String(out.lastSubject || '');
@@ -5368,6 +6512,11 @@ function sanitizePrefs(raw) {
   const legacy = !!out.experimental;
   out.experimentalGlass = out.experimentalGlass === undefined ? legacy : !!out.experimentalGlass;
   out.experimentalShutdown = out.experimentalShutdown === undefined ? false : !!out.experimentalShutdown;
+  out.experimentalMoreAnimations = !!out.experimentalMoreAnimations;
+  out.experimentalReduceAnimations = !!out.experimentalReduceAnimations;
+  out.experimentalNoContextMenu = !!out.experimentalNoContextMenu;
+  out.experimentalAutoDone = !!out.experimentalAutoDone;
+  out.experimentalDynamicFont = !!out.experimentalDynamicFont;
   delete out.experimental;
   return out;
 }
@@ -5399,6 +6548,11 @@ function seedDemo() {
     subjectView: false,
     experimentalGlass: false,
     experimentalShutdown: false,
+    experimentalMoreAnimations: false,
+    experimentalReduceAnimations: false,
+    experimentalNoContextMenu: false,
+    experimentalAutoDone: false,
+    experimentalDynamicFont: false,
     subjects: {
       '数学': {
         texts: {
@@ -5444,7 +6598,16 @@ function init() {
   config = deepClone(DEFAULT_CFG);
   configSource = '内置默认';
   items = [];
-  prefs = { subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false, experimentalGlass: false, experimentalShutdown: false };
+  prefs = {
+    subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
+    experimentalGlass: false, experimentalShutdown: false,
+    experimentalMoreAnimations: false, experimentalReduceAnimations: false,
+    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+  };
+  classIsland = { schedule: null, folder: '', profileName: '', updatedAt: 0, error: '' };
+  activeNotices.clear();
+  firedScheduleKeys.clear();
+  autoWarned.clear();
   customVoice = null;
   rootHandle = null;
   rootName = '';
@@ -5453,6 +6616,7 @@ function init() {
 
   today = todayKey();
   if (DEMO) seedDemo();
+  autoDoneArmAt = nowMs();
 
   bindEvents();
   applyConfig();
@@ -5466,6 +6630,9 @@ function init() {
     updateClock();
     updateTimers();
     checkAutoAudio();
+    checkScheduledNotices();
+    checkAutoDone();
+    updateNotices();
   }, 1000);
 
   if (!DEMO && (location.protocol === 'http:' || location.protocol === 'https:')) {
@@ -5528,5 +6695,3 @@ function init() {
 }
 
 init();
-
-

@@ -12,11 +12,12 @@ pkg = base / '更新包'
 payload = pkg / 'payload'
 payload.mkdir(parents=True, exist_ok=True)
 
-for name in ['作业板.html', 'config.yaml', 'server.ps1', '使用说明.md', '启动作业板.bat']:
+PACK_FILES = ['作业板.html', 'config.yaml', 'server.ps1', '作业板服务器.exe', '使用说明.md', '启动作业板.bat']
+for name in PACK_FILES:
     shutil.copy2(base / name, payload / name)
 
 # 每次打包前清掉 payload 里不属于本次文件的多余内容，避免旧文件混进包
-keep = {'作业板.html', 'config.yaml', 'server.ps1', '使用说明.md', '启动作业板.bat'}
+keep = set(PACK_FILES)
 for p in payload.iterdir():
     if p.is_file() and p.name not in keep:
         p.unlink()
