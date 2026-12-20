@@ -35,25 +35,130 @@ var (
 	shutdownKey string
 )
 
+type serverInfo struct {
+	port      int
+	url       string
+	dataRoot  string
+	server    *http.Server
+	listener  net.Listener
+	startedAt time.Time
+}
+
+func (s *serverInfo) Stop() {
+	if s == nil {
+		return
+	}
+	if s.server != nil {
+		_ = s.server.Close()
+	}
+	if s.listener != nil {
+		_ = s.listener.Close()
+	}
+}
+
 func main() {
 	noBrowser := flag.Bool("no-browser", false, "不自动打开浏览器（测试用）")
+	headless := flag.Bool("headless", false, "不启动图形界面，仅以控制台方式运行（调试用）")
 	rootFlag := flag.String("root", "", "作业板所在目录（默认是可执行文件所在目录）")
 	flag.Parse()
 
-	rootDir = *rootFlag
+	rootDir = resolveRootDir(*rootFlag)
 	if rootDir == "" {
+		return
+	}
+	if !preparePaths() {
+		return
+	}
+	shutdownKey = randomToken()
+
+	settingsPath := filepath.Join(rootDir, uiSettingsFileName)
+	settings := loadUISettings(settingsPath)
+
+	// 防止重复打开：有实例就唤醒它的控制窗口（没有窗口则打开浏览器）后退出。
+	for p := basePort; p < basePort+portTries; p++ {
+		if detectInstance(p) {
+			url := fmt.Sprintf("http://127.0.0.1:%d/", p)
+			fmt.Println("作业板服务器已经在运行：", url)
+			if !*noBrowser && !requestShow(p) {
+				openBrowser(url)
+			}
+			return
+		}
+	}
+
+	listener, port := openListener()
+	if listener == nil {
+		fatalBox("作业板服务器", "端口 17876-17880 都被占用，无法启动服务器。请关闭占用端口的程序后重试。")
+		return
+	}
+
+	info := &serverInfo{
+		port:      port,
+		url:       fmt.Sprintf("http://127.0.0.1:%d/", port),
+		dataRoot:  dataRoot,
+		listener:  listener,
+		startedAt: time.Now(),
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/ping", handlePing)
+	mux.HandleFunc("/api/state", handleState)
+	mux.HandleFunc("/api/save", handleSave)
+	mux.HandleFunc("/api/audio", handleAudioUpload)
+	mux.HandleFunc("/api/audio/", handleAudioGet)
+	mux.HandleFunc("/api/shutdown", handleShutdown)
+	mux.HandleFunc("/api/open", handleOpenApp)
+	mux.HandleFunc("/api/show", handleShow)
+	mux.HandleFunc("/", handleRoot)
+	info.server = &http.Server{Handler: withCORS(mux), ReadHeaderTimeout: 10 * time.Second}
+	serveErr := make(chan error, 1)
+	go func() {
+		err := info.server.Serve(listener)
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+		}
+		close(serveErr)
+	}()
+
+	fmt.Println("作业板地址：", info.url)
+	fmt.Println("数据目录：", dataRoot)
+
+	if *headless {
+		fmt.Println("无界面模式运行中，关闭本窗口即可停止服务器。")
+		if !*noBrowser {
+			openBrowser(info.url)
+		}
+		for err := range serveErr {
+			if err != nil {
+				fatalBox("作业板服务器", "服务器异常退出："+err.Error())
+			}
+		}
+		return
+	}
+
+	runControlUI(info, settings, settingsPath, *noBrowser, serveErr)
+}
+
+func resolveRootDir(flagValue string) string {
+	dir := flagValue
+	if dir == "" {
 		exe, err := os.Executable()
 		if err != nil {
-			fmt.Println("无法确定程序所在目录：", err)
-			os.Exit(1)
+			fatalBox("作业板服务器", "无法确定程序所在目录："+err.Error())
+			return ""
 		}
-		rootDir = filepath.Dir(exe)
+		dir = filepath.Dir(exe)
 	}
-	rootDir, _ = filepath.Abs(rootDir)
+	dir, _ = filepath.Abs(dir)
+	return dir
+}
+
+func preparePaths() bool {
 	dataRoot = filepath.Join(rootDir, "作业数据")
 	audioRoot = filepath.Join(dataRoot, "音频")
-	_ = os.MkdirAll(audioRoot, 0o755)
-
+	if err := os.MkdirAll(audioRoot, 0o755); err != nil {
+		fatalBox("作业板服务器", "无法创建数据目录："+err.Error())
+		return false
+	}
 	htmls, _ := filepath.Glob(filepath.Join(rootDir, "*.html"))
 	for _, candidate := range htmls {
 		if filepath.Base(candidate) == "作业板.html" {
@@ -65,72 +170,55 @@ func main() {
 		htmlFile = htmls[0]
 	}
 	if htmlFile == "" {
-		fmt.Println("找不到 .html 文件，请把 作业板服务器.exe 和 作业板.html 放在同一文件夹。")
-		pauseIfConsole()
-		os.Exit(1)
+		fatalBox("作业板服务器", "找不到 .html 文件，请把 作业板服务器.exe 和 作业板.html 放在同一文件夹。")
+		return false
 	}
+	return true
+}
 
-	shutdownKey = randomToken()
-
-	// 防止重复打开：先探测已有实例；有就只打开浏览器并退出。
-	for p := basePort; p < basePort+portTries; p++ {
-		if detectInstance(p) {
-			url := fmt.Sprintf("http://127.0.0.1:%d/", p)
-			fmt.Println("作业板服务器已经在运行：", url)
-			if !*noBrowser {
-				openBrowser(url)
-			}
-			return
-		}
-	}
-
-	var listener net.Listener
-	port := 0
+func openListener() (net.Listener, int) {
 	for p := basePort; p < basePort+portTries; p++ {
 		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
 		if err == nil {
-			listener = l
-			port = p
-			break
+			return l, p
 		}
 	}
-	if listener == nil {
-		fmt.Println("端口 17876-17880 都被占用，无法启动服务器。请关闭占用端口的程序后重试。")
-		pauseIfConsole()
-		os.Exit(1)
-	}
-	defer listener.Close()
-
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	fmt.Println("作业板地址：", url)
-	fmt.Println("数据目录：", dataRoot)
-	fmt.Println("关闭本窗口即可停止服务器。")
-	if !*noBrowser {
-		openBrowser(url)
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/ping", handlePing)
-	mux.HandleFunc("/api/state", handleState)
-	mux.HandleFunc("/api/save", handleSave)
-	mux.HandleFunc("/api/audio", handleAudioUpload)
-	mux.HandleFunc("/api/audio/", handleAudioGet)
-	mux.HandleFunc("/api/shutdown", handleShutdown)
-	mux.HandleFunc("/api/open", handleOpenApp)
-	mux.HandleFunc("/", handleRoot)
-	server := &http.Server{Handler: withCORS(mux), ReadHeaderTimeout: 10 * time.Second}
-	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Println("服务器异常退出：", err)
-		pauseIfConsole()
-	}
+	return nil, 0
 }
 
-func pauseIfConsole() {
-	if runtime.GOOS == "windows" {
-		fmt.Print("按 Enter 退出…")
-		var b [1]byte
-		_, _ = os.Stdin.Read(b[:])
+func requestShow(port int) bool {
+	client := &http.Client{Timeout: 700 * time.Millisecond}
+	resp, err := client.Post(fmt.Sprintf("http://127.0.0.1:%d/api/show", port), "application/json", nil)
+	if err != nil {
+		return false
 	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var data map[string]any
+	if json.NewDecoder(resp.Body).Decode(&data) != nil {
+		return false
+	}
+	ok, _ := data["ok"].(bool)
+	return ok
+}
+
+func handleShow(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if triggerControlShow() {
+		writeJSON(w, http.StatusOK, []byte(`{"ok":true}`))
+		return
+	}
+	writeJSON(w, http.StatusOK, []byte(`{"ok":false,"headless":true}`))
+}
+
+func fatalBox(title, text string) {
+	fmt.Fprintln(os.Stderr, text)
+	showMessageBox(title, text)
 }
 
 func randomToken() string {
