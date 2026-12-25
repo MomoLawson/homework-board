@@ -637,17 +637,7 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clean := filepath.Clean(r.URL.Path)
-	switch clean {
-	case "/", "/index.html", "/" + filepath.Base(htmlFile):
-		data, err := os.ReadFile(htmlFile)
-		if err != nil {
-			http.Error(w, "作业板.html 读取失败", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(data)
-		return
-	case "/config.yaml":
+	if clean == "/config.yaml" {
 		data, err := os.ReadFile(filepath.Join(rootDir, "config.yaml"))
 		if err != nil {
 			http.NotFound(w, r)
@@ -657,5 +647,16 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(data)
 		return
 	}
-	http.NotFound(w, r)
+	// 任何非 API 的页面路径都返回作业板入口，避免带尾斜杠、索引页或编码差异时出现 404。
+	if strings.HasPrefix(clean, "/api/") {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(htmlFile)
+	if err != nil {
+		http.Error(w, "作业板.html 读取失败", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(data)
 }

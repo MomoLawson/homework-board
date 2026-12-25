@@ -1,46 +1,46 @@
 $ErrorActionPreference = 'Stop'
 $PackageRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Payload = Join-Path $PackageRoot 'payload'
-if (-not (Test-Path (Join-Path $Payload 'ä½œä¸šæ¿.html'))) {
-  Write-Host 'æ‰¾ä¸åˆ° payload\ä½œä¸šæ¿.htmlã€‚è¯·æŠŠæ›´æ–°åŒ…è§£å‹å®Œæ•´åå†è¿è¡Œã€‚' -ForegroundColor Red
-  Read-Host 'æŒ‰ Enter é€€å‡º'
+if (-not (Test-Path (Join-Path $Payload '×÷Òµ°å.html'))) {
+  Write-Host 'ÕÒ²»µ½ payload\×÷Òµ°å.html¡£Çë°Ñ¸üĞÂ°ü½âÑ¹ÍêÕûºóÔÙÔËĞĞ¡£' -ForegroundColor Red
+  Read-Host '°´ Enter ÍË³ö'
   exit 1
 }
 
 $Target = $PackageRoot
-if (-not (Test-Path (Join-Path $Target 'ä½œä¸šæ¿.html'))) {
+if (-not (Test-Path (Join-Path $Target '×÷Òµ°å.html'))) {
   Add-Type -AssemblyName System.Windows.Forms
   $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-  $dialog.Description = 'è¯·é€‰æ‹©åŸä½œä¸šæ¿æ–‡ä»¶å¤¹ï¼ˆé‡Œé¢åº”æœ‰ ä½œä¸šæ¿.htmlï¼‰'
+  $dialog.Description = 'ÇëÑ¡ÔñÔ­×÷Òµ°åÎÄ¼ş¼Ğ£¨ÀïÃæÓ¦ÓĞ ×÷Òµ°å.html£©'
   $dialog.SelectedPath = $PackageRoot
   if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { exit 0 }
   $Target = $dialog.SelectedPath
 }
 
-if (-not (Test-Path (Join-Path $Target 'ä½œä¸šæ¿.html'))) {
-  Write-Host "ç›®æ ‡æ–‡ä»¶å¤¹é‡Œæ²¡æœ‰æ‰¾åˆ° ä½œä¸šæ¿.htmlï¼š$Target" -ForegroundColor Red
-  Read-Host 'æŒ‰ Enter é€€å‡º'
+if (-not (Test-Path (Join-Path $Target '×÷Òµ°å.html'))) {
+  Write-Host "Ä¿±êÎÄ¼ş¼ĞÀïÃ»ÓĞÕÒµ½ ×÷Òµ°å.html£º$Target" -ForegroundColor Red
+  Read-Host '°´ Enter ÍË³ö'
   exit 1
 }
-if (-not (Test-Path (Join-Path $Target 'ä½œä¸šæ•°æ®'))) {
-  Write-Host 'è­¦å‘Šï¼šç›®æ ‡æ–‡ä»¶å¤¹é‡Œæ²¡æœ‰ ä½œä¸šæ•°æ®ã€‚ç»§ç»­å°†åªæ›´æ–°ç¨‹åºï¼Œä¸ä¼šåˆ›å»ºæˆ–å†™å…¥å­¦ä¹ æ•°æ®ã€‚' -ForegroundColor Yellow
+if (-not (Test-Path (Join-Path $Target '×÷ÒµÊı¾İ'))) {
+  Write-Host '¾¯¸æ£ºÄ¿±êÎÄ¼ş¼ĞÀïÃ»ÓĞ ×÷ÒµÊı¾İ¡£¼ÌĞø½«Ö»¸üĞÂ³ÌĞò£¬²»»á´´½¨»òĞ´ÈëÑ§Ï°Êı¾İ¡£' -ForegroundColor Yellow
 }
 
 Write-Host ''
-Write-Host 'å³å°†æ›´æ–°ï¼š' -ForegroundColor Cyan
-Write-Host "  åŸæ–‡ä»¶å¤¹ï¼š$Target"
-Write-Host "  æ›´æ–°æ–‡ä»¶ï¼šä½œä¸šæ¿.html / ä½œä¸šæ¿æœåŠ¡å™¨.exe / server.ps1 / ä½¿ç”¨è¯´æ˜.md / å¯åŠ¨ä½œä¸šæ¿.bat"
-Write-Host "  é…ç½®æ–‡ä»¶ï¼šè‡ªåŠ¨åˆå¹¶åŸ config.yamlï¼ˆæ—§å€¼ä¿ç•™ï¼Œåªè¡¥ç¼ºå¤±é¡¹ï¼‰"
-Write-Host "  æ•°æ®æ–‡ä»¶å¤¹ï¼š$Target\ä½œä¸šæ•°æ®ï¼ˆåªå¤‡ä»½ï¼Œä¸ä¿®æ”¹ï¼‰"
+Write-Host '¼´½«¸üĞÂ£º' -ForegroundColor Cyan
+Write-Host "  Ô­ÎÄ¼ş¼Ğ£º$Target"
+Write-Host "  ¸üĞÂÎÄ¼ş£º×÷Òµ°å.html / ×÷Òµ°å·şÎñÆ÷.exe / server.ps1 / Ê¹ÓÃËµÃ÷.md / Æô¶¯×÷Òµ°å.bat"
+Write-Host "  ÅäÖÃÎÄ¼ş£º×Ô¶¯ºÏ²¢Ô­ config.yaml£¨¾ÉÖµ±£Áô£¬Ö»²¹È±Ê§Ïî£©"
+Write-Host "  Êı¾İÎÄ¼ş¼Ğ£º$Target\×÷ÒµÊı¾İ£¨Ö»±¸·İ£¬²»ĞŞ¸Ä£©"
 Write-Host ''
-Write-Host 'è¯·å…ˆå…³é—­æ­£åœ¨è¿è¡Œçš„ä½œä¸šæ¿æœåŠ¡çª—å£ï¼ˆä½œä¸šæ¿æœåŠ¡å™¨.exe æˆ–æ—§ç‰ˆ server.ps1ï¼‰ã€‚' -ForegroundColor Yellow
-Read-Host 'ç¡®è®¤å·²å…³é—­åæŒ‰ Enter å¼€å§‹'
+Write-Host 'ÇëÏÈ¹Ø±ÕÕıÔÚÔËĞĞµÄ×÷Òµ°å·şÎñ´°¿Ú£¨×÷Òµ°å·şÎñÆ÷.exe »ò¾É°æ server.ps1£©¡£' -ForegroundColor Yellow
+Read-Host 'È·ÈÏÒÑ¹Ø±Õºó°´ Enter ¿ªÊ¼'
 
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-$backup = Join-Path $Target "_å‡çº§å¤‡ä»½_$stamp"
+$backup = Join-Path $Target "_Éı¼¶±¸·İ_$stamp"
 New-Item -ItemType Directory -Force -Path $backup | Out-Null
 
-$oldFiles = @('ä½œä¸šæ¿.html', 'config.yaml', 'server.ps1', 'ä½œä¸šæ¿æœåŠ¡å™¨.exe', 'ä½¿ç”¨è¯´æ˜.md', 'å¯åŠ¨ä½œä¸šæ¿.bat')
+$oldFiles = @('×÷Òµ°å.html', 'config.yaml', 'server.ps1', '×÷Òµ°å·şÎñÆ÷.exe', 'Ê¹ÓÃËµÃ÷.md', 'Æô¶¯×÷Òµ°å.bat')
 foreach ($file in $oldFiles) {
   $src = Join-Path $Target $file
   if (Test-Path $src) {
@@ -48,18 +48,18 @@ foreach ($file in $oldFiles) {
   }
 }
 
-$data = Join-Path $Target 'ä½œä¸šæ•°æ®'
+$data = Join-Path $Target '×÷ÒµÊı¾İ'
 if (Test-Path $data) {
-  Write-Host 'æ­£åœ¨å¤‡ä»½ ä½œä¸šæ•°æ®ï¼ˆåŒ…å«ä½œä¸šã€å¯†ç å“ˆå¸Œã€ç­¾åå¤‡ä»½å’ŒéŸ³é¢‘ï¼‰...' -ForegroundColor Cyan
-  $dataBackup = Join-Path $backup 'ä½œä¸šæ•°æ®'
+  Write-Host 'ÕıÔÚ±¸·İ ×÷ÒµÊı¾İ£¨°üº¬×÷Òµ¡¢ÃÜÂë¹şÏ£¡¢Ç©Ãû±¸·İºÍÒôÆµ£©...' -ForegroundColor Cyan
+  $dataBackup = Join-Path $backup '×÷ÒµÊı¾İ'
   & robocopy $data $dataBackup /E /COPY:DAT /R:2 /W:1 /NFL /NDL /NP | Out-Null
   if ($LASTEXITCODE -gt 7) {
-    throw "å¤‡ä»½ ä½œä¸šæ•°æ® å¤±è´¥ï¼ˆrobocopy é€€å‡ºç  $LASTEXITCODEï¼‰ã€‚æœªæ›´æ–°ä»»ä½•ç¨‹åºæ–‡ä»¶ã€‚"
+    throw "±¸·İ ×÷ÒµÊı¾İ Ê§°Ü£¨robocopy ÍË³öÂë $LASTEXITCODE£©¡£Î´¸üĞÂÈÎºÎ³ÌĞòÎÄ¼ş¡£"
   }
 }
 
 # ------------------------------------------------------------
-# è‡ªåŠ¨åˆå¹¶ config.yamlï¼šåªè¿½åŠ æ—§æ–‡ä»¶é‡Œç¼ºå°‘çš„é”®ï¼Œä¸åˆ é™¤/ä¸è¦†ç›–æ—§å€¼
+# ×Ô¶¯ºÏ²¢ config.yaml£ºÖ»×·¼Ó¾ÉÎÄ¼şÀïÈ±ÉÙµÄ¼ü£¬²»É¾³ı/²»¸²¸Ç¾ÉÖµ
 # ------------------------------------------------------------
 function Get-ConfigSections([string[]]$Lines) {
   $sections = New-Object System.Collections.ArrayList
@@ -133,7 +133,7 @@ function Merge-ConfigFile([string]$OldPath, [string]$NewPath, [string]$OutPath) 
         continue
       }
 
-      # å·²å­˜åœ¨çš„æ˜ å°„ï¼ˆå¦‚ special.WE / calendar.weekendï¼‰åªè¡¥ç¼ºå¤±çš„ä¸‹ä¸€å±‚é”®
+      # ÒÑ´æÔÚµÄÓ³Éä£¨Èç special.WE / calendar.weekend£©Ö»²¹È±Ê§µÄÏÂÒ»²ã¼ü
       $oldGrand = @(Get-ConfigChildren $oldLines $oldChild.Start $oldChild.End 4)
       $newGrand = @(Get-ConfigChildren $newLines $newChild.Start $newChild.End 4)
       if ($oldGrand.Count -eq 0 -or $newGrand.Count -eq 0) { continue }
@@ -178,14 +178,14 @@ function Merge-ConfigFile([string]$OldPath, [string]$NewPath, [string]$OutPath) 
   return $true
 }
 
-$copyFiles = @('ä½œä¸šæ¿.html', 'server.ps1', 'ä½œä¸šæ¿æœåŠ¡å™¨.exe', 'ä½¿ç”¨è¯´æ˜.md', 'å¯åŠ¨ä½œä¸šæ¿.bat')
+$copyFiles = @('×÷Òµ°å.html', 'server.ps1', '×÷Òµ°å·şÎñÆ÷.exe', 'Ê¹ÓÃËµÃ÷.md', 'Æô¶¯×÷Òµ°å.bat')
 foreach ($file in $copyFiles) {
   $src = Join-Path $Payload $file
-  if (-not (Test-Path $src)) { throw "æ›´æ–°åŒ…ç¼ºå°‘æ–‡ä»¶ï¼š$file" }
+  if (-not (Test-Path $src)) { throw "¸üĞÂ°üÈ±ÉÙÎÄ¼ş£º$file" }
   Copy-Item -LiteralPath $src -Destination (Join-Path $Target $file) -Force
 }
 
-# config.yamlï¼šåœ¨åŸæ–‡ä»¶ä¸Šåªè¿½åŠ ç¼ºå¤±çš„æ–°é”®ï¼Œä¸åˆ é™¤/ä¸è¦†ç›–æ—§å€¼ã€‚
+# config.yaml£ºÔÚÔ­ÎÄ¼şÉÏÖ»×·¼ÓÈ±Ê§µÄĞÂ¼ü£¬²»É¾³ı/²»¸²¸Ç¾ÉÖµ¡£
 $oldConfig = Join-Path $Target 'config.yaml'
 $newConfigTemplate = Join-Path $Payload 'config.yaml'
 $configWasPresent = Test-Path $oldConfig
@@ -195,45 +195,45 @@ if ($configWasPresent) {
   try {
     $configMerged = Merge-ConfigFile $oldConfig $newConfigTemplate $oldConfig
     if ($configMerged) {
-      $configMergeNote = 'config.yaml å·²è‡ªåŠ¨åˆå¹¶ï¼šæ—§å€¼ä¿ç•™ï¼Œåªè¿½åŠ ç¼ºå¤±çš„æ–°é¡¹ç›®ã€‚'
+      $configMergeNote = 'config.yaml ÒÑ×Ô¶¯ºÏ²¢£º¾ÉÖµ±£Áô£¬Ö»×·¼ÓÈ±Ê§µÄĞÂÏîÄ¿¡£'
       Write-Host $configMergeNote -ForegroundColor Green
     } else {
-      $configMergeNote = 'config.yaml æ²¡æœ‰ç¼ºå¤±çš„æ–°é¡¹ç›®ï¼Œä¿æŒåŸæ–‡ä»¶ä¸å˜ã€‚'
+      $configMergeNote = 'config.yaml Ã»ÓĞÈ±Ê§µÄĞÂÏîÄ¿£¬±£³ÖÔ­ÎÄ¼ş²»±ä¡£'
       Write-Host $configMergeNote -ForegroundColor Green
     }
   } catch {
-    $configMergeNote = 'config.yaml è‡ªåŠ¨åˆå¹¶å¤±è´¥ï¼ŒåŸæ–‡ä»¶ä¿æŒä¸å˜ï¼›æ–°ç‰ˆæ¨¡æ¿åœ¨ config.yaml.newã€‚'
-    Write-Host ('config.yaml è‡ªåŠ¨åˆå¹¶å¤±è´¥ï¼ŒåŸæ–‡ä»¶ä¿æŒä¸å˜ï¼š' + $_.Exception.Message) -ForegroundColor Yellow
-    Write-Host 'æ–°ç‰ˆæ¨¡æ¿å·²å†™å…¥ config.yaml.newï¼›æ–°ç‰ˆä»ä¼šç”¨å†…ç½®é…ç½®è¿è¡Œã€‚' -ForegroundColor Yellow
+    $configMergeNote = 'config.yaml ×Ô¶¯ºÏ²¢Ê§°Ü£¬Ô­ÎÄ¼ş±£³Ö²»±ä£»ĞÂ°æÄ£°åÔÚ config.yaml.new¡£'
+    Write-Host ('config.yaml ×Ô¶¯ºÏ²¢Ê§°Ü£¬Ô­ÎÄ¼ş±£³Ö²»±ä£º' + $_.Exception.Message) -ForegroundColor Yellow
+    Write-Host 'ĞÂ°æÄ£°åÒÑĞ´Èë config.yaml.new£»ĞÂ°æÈÔ»áÓÃÄÚÖÃÅäÖÃÔËĞĞ¡£' -ForegroundColor Yellow
   }
 } else {
   Copy-Item -LiteralPath $newConfigTemplate -Destination $oldConfig -Force
   $configMerged = $true
-  $configMergeNote = 'æ²¡æœ‰æ—§ config.yamlï¼Œå·²å†™å…¥æ–°ç‰ˆå®Œæ•´æ¨¡æ¿ã€‚'
+  $configMergeNote = 'Ã»ÓĞ¾É config.yaml£¬ÒÑĞ´ÈëĞÂ°æÍêÕûÄ£°å¡£'
 }
 
-$newHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Target 'ä½œä¸šæ¿.html')).Hash
-$oldHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Payload 'ä½œä¸šæ¿.html')).Hash
+$newHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Target '×÷Òµ°å.html')).Hash
+$oldHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Payload '×÷Òµ°å.html')).Hash
 if ($newHash -ne $oldHash) {
-  throw 'ä½œä¸šæ¿.html å¤åˆ¶æ ¡éªŒå¤±è´¥ã€‚è¯·æ£€æŸ¥æ–‡ä»¶æ˜¯å¦è¢«å ç”¨ã€‚'
+  throw '×÷Òµ°å.html ¸´ÖÆĞ£ÑéÊ§°Ü¡£Çë¼ì²éÎÄ¼şÊÇ·ñ±»Õ¼ÓÃ¡£'
 }
 
 $log = @(
-  "æ›´æ–°æ—¶é—´ï¼š$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
-  "åŸæ–‡ä»¶å¤¹ï¼š$Target",
-  "å¤‡ä»½ç›®å½•ï¼š$backup",
-  'ä½œä¸šæ•°æ®æœªä¿®æ”¹ï¼›æ›´æ–°åç”±æ–°ç‰ˆç¨‹åºè‡ªåŠ¨è¡¥é½ç¼ºå¤±çš„ config å­—æ®µã€‚',
+  "¸üĞÂÊ±¼ä£º$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
+  "Ô­ÎÄ¼ş¼Ğ£º$Target",
+  "±¸·İÄ¿Â¼£º$backup",
+  '×÷ÒµÊı¾İÎ´ĞŞ¸Ä£»¸üĞÂºóÓÉĞÂ°æ³ÌĞò×Ô¶¯²¹ÆëÈ±Ê§µÄ config ×Ö¶Î¡£',
   $configMergeNote,
-  'æ–°ç‰ˆå®Œæ•´æ¨¡æ¿å¦å­˜ä¸º config.yaml.newï¼ˆä»…ä¾›å¯¹ç…§ï¼‰ã€‚',
-  'å®é™…è¿è¡Œè®¾ç½®ä»ä»¥ ä½œä¸šæ•°æ®\_å­¦ä¹ æ•°æ®.json ä¸ºå‡†ï¼›æ–°å¢é…ç½®ä¹Ÿä¼šç”±æ–°ç‰ˆå†…ç½®é…ç½®è‡ªåŠ¨è¡¥é½ã€‚',
-  'å¦‚éœ€è¦å›æ»šï¼šå…³é—­æœåŠ¡ï¼ŒæŠŠå¤‡ä»½ç›®å½•é‡Œçš„æ–‡ä»¶å¤åˆ¶å›åŸæ–‡ä»¶å¤¹ï¼›ä½œä¸šæ•°æ®æŒ‰éœ€æ¢å¤ã€‚'
+  'ĞÂ°æÍêÕûÄ£°åÁí´æÎª config.yaml.new£¨½ö¹©¶ÔÕÕ£©¡£',
+  'Êµ¼ÊÔËĞĞÉèÖÃÈÔÒÔ ×÷ÒµÊı¾İ\_Ñ§Ï°Êı¾İ.json Îª×¼£»ĞÂÔöÅäÖÃÒ²»áÓÉĞÂ°æÄÚÖÃÅäÖÃ×Ô¶¯²¹Æë¡£',
+  'ÈçĞèÒª»Ø¹ö£º¹Ø±Õ·şÎñ£¬°Ñ±¸·İÄ¿Â¼ÀïµÄÎÄ¼ş¸´ÖÆ»ØÔ­ÎÄ¼ş¼Ğ£»×÷ÒµÊı¾İ°´Ğè»Ö¸´¡£'
 )
-$log | Set-Content -LiteralPath (Join-Path $backup 'æ›´æ–°æ—¥å¿—.txt') -Encoding UTF8
+$log | Set-Content -LiteralPath (Join-Path $backup '¸üĞÂÈÕÖ¾.txt') -Encoding UTF8
 
 Write-Host ''
-Write-Host 'æ›´æ–°å®Œæˆã€‚' -ForegroundColor Green
-Write-Host "å¤‡ä»½ç›®å½•ï¼š$backup"
-Write-Host 'ä½œä¸šæ•°æ®æ²¡æœ‰è¢«è„šæœ¬æ”¹å†™ã€‚'
-Write-Host 'è¯·åŒå‡»â€œå¯åŠ¨ä½œä¸šæ¿.batâ€é‡æ–°å¯åŠ¨æ–°ç‰ˆã€‚'
-Write-Host 'æ–°ç‰ˆä¼šè‡ªåŠ¨æŠŠç¼ºå°‘çš„ display / bell / blacklist / publish / special.AM ç­‰é…ç½®é¡¹è¡¥è¿›å½“å‰è®¾ç½®ã€‚'
-Read-Host 'æŒ‰ Enter é€€å‡º'
+Write-Host '¸üĞÂÍê³É¡£' -ForegroundColor Green
+Write-Host "±¸·İÄ¿Â¼£º$backup"
+Write-Host '×÷ÒµÊı¾İÃ»ÓĞ±»½Å±¾¸ÄĞ´¡£'
+Write-Host 'ÇëË«»÷¡°Æô¶¯×÷Òµ°å.bat¡±ÖØĞÂÆô¶¯ĞÂ°æ¡£'
+Write-Host 'ĞÂ°æ»á×Ô¶¯°ÑÈ±ÉÙµÄ display / bell / blacklist / publish / special.AM µÈÅäÖÃÏî²¹½øµ±Ç°ÉèÖÃ¡£'
+Read-Host '°´ Enter ÍË³ö'

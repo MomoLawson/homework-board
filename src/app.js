@@ -1007,6 +1007,10 @@ let legacyDataMigrated = false;
 
 /* ClassIsland 解析缓存（随学习数据保存） */
 let classIsland = { schedule: null, folder: '', profileName: '', updatedAt: 0, error: '' };
+let classIslandDirHandle = null;
+let classIslandWatchTimer = null;
+let classIslandWatchBusy = false;
+let classIslandWatchSignature = '';
 
 /* 通知 / 定时提醒 / 定时答案的运行时状态 */
 const activeNotices = new Map();
@@ -1071,6 +1075,7 @@ let listenAnalyser = null;
 let listenData = null;
 let listenRaf = null;
 let listenSeeking = false;
+let listenSeekHoldUntil = 0;
 let previewAudio = null;
 let spectrumSmoothed = new Float32Array(0);
 
@@ -1631,8 +1636,11 @@ function markItemDone(id) {
 function undoItemDone(id) {
   const item = items.find(x => x.id === id && x.done);
   if (!item) return;
+  const info = dueInfo(item);
   item.done = false;
   item.doneAt = null;
+  // 撤销后，本次到点自动已收不要再把这一项收回去，也不要再次弹“已收”通知。
+  item.autoDoneSkipAt = info && Number.isFinite(info.dueAt) ? info.dueAt : nowMs();
   saveItems();
   renderBoard();
   toast('已撤销收齐标记');
@@ -2499,6 +2507,7 @@ async function submitHomework() {
       publishAt: row.publishAt || null,
       done: false,
       doneAt: null,
+      autoDoneSkipAt: null,
       order: baseOrder + index,
       createdAt: Date.now()
     };
@@ -2617,6 +2626,7 @@ function sanitizeClassIslandSchedule(raw) {
       weekTotal: Math.max(1, Math.round(Number(plan.weekTotal) || 2)),
       group: String(plan.group || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
       overlay: !!plan.overlay,
+      overlaySetupTime: String(plan.overlaySetupTime || ''),
       enabled: plan.enabled !== false,
       order: Number(plan.order) || 0,
       entries
@@ -2644,9 +2654,21 @@ function sanitizeClassIslandSchedule(raw) {
     week,
     selectedGroup: String(raw.selectedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
     overlayEnabled: raw.overlayEnabled !== false,
+    overlayClassPlanId: String(raw.overlayClassPlanId || ''),
+    tempClassPlanId: String(raw.tempClassPlanId || ''),
+    tempClassPlanSetupTime: String(raw.tempClassPlanSetupTime || ''),
+    isTempClassPlanGroupEnabled: !!raw.isTempClassPlanGroupEnabled,
+    tempClassPlanGroupId: String(raw.tempClassPlanGroupId || '').toLowerCase(),
+    tempClassPlanGroupExpireTime: String(raw.tempClassPlanGroupExpireTime || ''),
+    tempClassPlanGroupType: raw.tempClassPlanGroupType,
     ordered,
     plans
   };
+}
+
+function classIslandDateOnly(value) {
+  const text = String(value || '');
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : '';
 }
 
 function parseClassIslandProfile(raw, fileName = '') {
@@ -2674,7 +2696,10 @@ function parseClassIslandProfile(raw, fileName = '') {
       const start = classIslandClock(item.StartTime ?? item.startTime ?? item.StartSecond ?? item.startSecond);
       const end = classIslandClock(item.EndTime ?? item.endTime ?? item.EndSecond ?? item.endSecond);
       if (start == null || end == null || end <= start) continue;
-      rawEntries.push({ start, end, type });
+      rawEntries.push({
+        start, end, type,
+        breakName: String(item.BreakName ?? item.breakName ?? '').trim()
+      });
     }
     rawEntries.sort((a, b) => a.start - b.start);
     const classes = Array.isArray(plan.Classes) ? plan.Classes : (Array.isArray(plan.classes) ? plan.classes : []);
@@ -2693,7 +2718,12 @@ function parseClassIslandProfile(raw, fileName = '') {
           end: minToTime(entry.end)
         });
       } else {
-        entries.push({ kind: 'break', name: '课间', start: minToTime(entry.start), end: minToTime(entry.end) });
+        entries.push({
+          kind: 'break',
+          name: entry.breakName || '课间',
+          start: minToTime(entry.start),
+          end: minToTime(entry.end)
+        });
       }
     }
     if (!entries.length) continue;
@@ -2707,6 +2737,7 @@ function parseClassIslandProfile(raw, fileName = '') {
       weekTotal: Number.isFinite(weekTotal) ? Math.max(1, Math.round(weekTotal)) : 2,
       group: String(plan.AssociatedGroup || plan.associatedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
       overlay: !!(plan.IsOverlay ?? plan.isOverlay),
+      overlaySetupTime: classIslandDateOnly(plan.OverlaySetupTime ?? plan.overlaySetupTime),
       enabled: plan.IsEnabled !== false && plan.isEnabled !== false,
       order,
       entries
@@ -2732,6 +2763,13 @@ function parseClassIslandProfile(raw, fileName = '') {
     week: { start: '', rotation: [-1, -1, 0, 0, 0], maxCycle: 4 },
     selectedGroup: String(raw.SelectedClassPlanGroupId || raw.selectedClassPlanGroupId || CLASSISLAND_GLOBAL_GROUP).toLowerCase(),
     overlayEnabled: raw.IsOverlayClassPlanEnabled === undefined ? true : !!raw.IsOverlayClassPlanEnabled,
+    overlayClassPlanId: String(raw.OverlayClassPlanId || raw.overlayClassPlanId || ''),
+    tempClassPlanId: String(raw.TempClassPlanId || raw.tempClassPlanId || ''),
+    tempClassPlanSetupTime: classIslandDateOnly(raw.TempClassPlanSetupTime ?? raw.tempClassPlanSetupTime),
+    isTempClassPlanGroupEnabled: !!(raw.IsTempClassPlanGroupEnabled ?? raw.isTempClassPlanGroupEnabled),
+    tempClassPlanGroupId: String(raw.TempClassPlanGroupId || raw.tempClassPlanGroupId || '').toLowerCase(),
+    tempClassPlanGroupExpireTime: classIslandDateOnly(raw.TempClassPlanGroupExpireTime ?? raw.tempClassPlanGroupExpireTime),
+    tempClassPlanGroupType: raw.TempClassPlanGroupType ?? raw.tempClassPlanGroupType,
     ordered,
     plans
   };
@@ -2761,7 +2799,30 @@ function resolveClassIslandPlan(schedule, now) {
     const forced = schedule.plans.find(p => p.id === ordered[dateKey]);
     if (forced && (schedule.overlayEnabled || !forced.overlay)) return forced;
   }
+  /* 旧版 ClassIsland 的“换课/临时层”可能只改 OverlayClassPlanId，而没有写入 OrderedSchedules */
+  const overlayId = String(schedule.overlayClassPlanId || '');
+  if (overlayId && schedule.overlayEnabled !== false) {
+    const overlayPlan = schedule.plans.find(p => p.id === overlayId);
+    if (overlayPlan && /^\d{4}-\d{2}-\d{2}$/.test(String(overlayPlan.overlaySetupTime || ''))
+        && String(overlayPlan.overlaySetupTime) >= dateKey) {
+      return overlayPlan;
+    }
+  }
+  /* 新版 ClassIsland 的 TempClassPlanId 临时课表 */
+  const tempId = String(schedule.tempClassPlanId || '');
+  const tempSetupTime = String(schedule.tempClassPlanSetupTime || '');
+  if (tempId && /^\d{4}-\d{2}-\d{2}$/.test(tempSetupTime) && tempSetupTime >= dateKey) {
+    const tempPlan = schedule.plans.find(p => p.id === tempId);
+    if (tempPlan) return tempPlan;
+  }
   const selectedGroup = String(schedule.selectedGroup || CLASSISLAND_GLOBAL_GROUP).toLowerCase();
+  const tempGroupId = String(schedule.tempClassPlanGroupId || '').toLowerCase();
+  const tempGroupExpire = String(schedule.tempClassPlanGroupExpireTime || '');
+  const tempGroupEnabled = !!schedule.isTempClassPlanGroupEnabled && !!tempGroupId
+    && (!/^\d{4}-\d{2}-\d{2}$/.test(tempGroupExpire) || tempGroupExpire >= dateKey);
+  const tempGroupRawType = schedule.tempClassPlanGroupType;
+  const tempGroupOverride = tempGroupEnabled
+    && (tempGroupRawType === 0 || String(tempGroupRawType).toLowerCase() === 'override' || String(tempGroupRawType) === '0');
   const week = isObj(schedule.week) ? schedule.week : {};
   let startMid = null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(week.start || ''))) {
@@ -2772,10 +2833,18 @@ function resolveClassIslandPlan(schedule, now) {
   const elapsed = startMid == null ? 0 : Math.floor((todayMid - startMid) / (7 * 86400000));
   const rotation = Array.isArray(week.rotation) ? week.rotation : [-1, -1, 0, 0, 0];
   const maxCycle = Math.round(clampNum(week.maxCycle, 2, 12, 4));
-  const rank = p => (p.group === selectedGroup ? 2 : (p.group === CLASSISLAND_GLOBAL_GROUP ? 1 : 0));
+  const rank = p => (tempGroupEnabled && p.group === tempGroupId ? 3
+    : (p.group === selectedGroup ? 2 : (p.group === CLASSISLAND_GLOBAL_GROUP ? 1 : 0)));
+  const groupAllowed = p => {
+    if (p.group === CLASSISLAND_GLOBAL_GROUP) return true;
+    if (tempGroupEnabled) {
+      if (tempGroupOverride) return p.group === tempGroupId;
+      return p.group === tempGroupId || p.group === selectedGroup;
+    }
+    return p.group === selectedGroup;
+  };
   const candidates = schedule.plans.filter(p =>
-    p.enabled !== false && !p.overlay && p.weekday === now.getDay()
-    && (p.group === CLASSISLAND_GLOBAL_GROUP || p.group === selectedGroup)
+    p.enabled !== false && !p.overlay && p.weekday === now.getDay() && groupAllowed(p)
   ).sort((a, b) => rank(b) - rank(a) || (a.order || 0) - (b.order || 0));
   for (const plan of candidates) {
     const total = Math.max(1, Number(plan.weekTotal) || 2);
@@ -2893,11 +2962,75 @@ function renderClassIslandStatus() {
   }
 }
 
-async function importClassIslandFolder(fileList) {
+async function collectClassIslandFiles(handle, prefix = '') {
+  const out = [];
+  if (!handle || typeof handle.values !== 'function') return out;
+  for await (const entry of handle.values()) {
+    const name = String(entry.name || '');
+    const path = prefix ? `${prefix}/${name}` : name;
+    if (entry.kind === 'directory') {
+      const nested = await collectClassIslandFiles(entry, path);
+      for (const file of nested) {
+        out.push(file);
+        if (out.length >= 300) return out;
+      }
+      continue;
+    }
+    if (!/\.json$/i.test(name)) continue;
+    let file;
+    try { file = await entry.getFile(); } catch (e) { continue; }
+    if (!file || file.size <= 0 || file.size >= 4 * 1024 * 1024) continue;
+    try { Object.defineProperty(file, 'webkitRelativePath', { value: path, configurable: true }); } catch (e) { /* ignore */ }
+    out.push(file);
+    if (out.length >= 300) return out;
+  }
+  return out;
+}
+
+function classIslandFilesSignature(files) {
+  return files.map(file => [
+    String(file.webkitRelativePath || file.name || ''),
+    file.size,
+    file.lastModified
+  ].join(':')).sort().join('\n');
+}
+
+function stopClassIslandWatch() {
+  if (classIslandWatchTimer) clearInterval(classIslandWatchTimer);
+  classIslandWatchTimer = null;
+  classIslandDirHandle = null;
+  classIslandWatchBusy = false;
+  classIslandWatchSignature = '';
+}
+
+function startClassIslandWatch(handle) {
+  stopClassIslandWatch();
+  classIslandDirHandle = handle;
+  classIslandWatchSignature = '';
+  classIslandWatchTimer = setInterval(async () => {
+    if (!classIslandDirHandle || classIslandWatchBusy) return;
+    classIslandWatchBusy = true;
+    try {
+      const files = await collectClassIslandFiles(classIslandDirHandle);
+      const sig = classIslandFilesSignature(files);
+      if (!sig || sig === classIslandWatchSignature) return;
+      const first = !classIslandWatchSignature;
+      classIslandWatchSignature = sig;
+      if (first && classIsland.schedule) return;
+      await importClassIslandFolder(files, { quiet: true, keepWatch: true, folderName: classIslandDirHandle.name });
+    } catch (e) {
+      /* 用户收回权限或文件夹被移除时静默停止，保留上次课表 */
+    } finally {
+      classIslandWatchBusy = false;
+    }
+  }, 4000);
+}
+
+async function importClassIslandFolder(fileList, options = {}) {
   const files = Array.from(fileList || [])
     .filter(file => /\.json$/i.test(file.name) && file.size > 0 && file.size < 4 * 1024 * 1024)
     .slice(0, 300);
-  if (!files.length) { toast('这个文件夹里没有可用的 ClassIsland JSON'); return; }
+  if (!files.length) { if (!options.quiet) toast('这个文件夹里没有可用的 ClassIsland JSON'); return false; }
   const profiles = [];
   const pieces = { Subjects: null, TimeLayouts: null, ClassPlans: null };
   let settingsInfo = null;
@@ -2957,8 +3090,8 @@ async function importClassIslandFolder(fileList) {
   }
   if (!chosen) {
     classIsland.error = '没有找到课表';
-    toast('没有找到包含 TimeLayouts / ClassPlans 的 ClassIsland 课表 JSON', { duration: 5200 });
-    return;
+    if (!options.quiet) toast('没有找到包含 TimeLayouts / ClassPlans 的 ClassIsland 课表 JSON', { duration: 5200 });
+    return false;
   }
   const schedule = chosen.parsed;
   schedule.profileName = chosen.profile.name;
@@ -2969,7 +3102,8 @@ async function importClassIslandFolder(fileList) {
       maxCycle: settingsInfo.maxCycle
     };
   }
-  const folder = chosen.profile.path && chosen.profile.path.includes('/') ? chosen.profile.path.split('/')[0] : '';
+  const folder = options.folderName
+    || (chosen.profile.path && chosen.profile.path.includes('/') ? chosen.profile.path.split('/')[0] : '');
   classIsland = {
     schedule: sanitizeClassIslandSchedule(schedule),
     folder,
@@ -2985,7 +3119,17 @@ async function importClassIslandFolder(fileList) {
   renderClassIslandStatus();
   const switchEl = $('#setClassIslandEnabled');
   if (switchEl) { switchEl.checked = true; syncSwitchStates(); }
-  toast(`ClassIsland 课表已解析：${classIslandDayCount(classIsland.schedule)} 天有课表`);
+  if (options.keepWatch) {
+    classIslandWatchSignature = classIslandFilesSignature(files);
+  } else if (options.directoryHandle) {
+    startClassIslandWatch(options.directoryHandle);
+    classIslandWatchSignature = classIslandFilesSignature(files);
+  } else {
+    stopClassIslandWatch();
+  }
+  toast(options.quiet ? `ClassIsland 课表已更新：${classIslandDayCount(classIsland.schedule)} 天有课表`
+    : `ClassIsland 课表已解析：${classIslandDayCount(classIsland.schedule)} 天有课表`);
+  return true;
 }
 
 /* ============================================================
@@ -3846,7 +3990,8 @@ function migrateItem(raw, index = 0, dayHint = '') {
       history: Array.isArray(raw.history) ? raw.history : [],
       order: Number.isFinite(Number(orderRaw)) ? Number(orderRaw) : (index + 1),
       createdAt: Number(pick('createdAt', 'created_at')) || Date.now(),
-      publishAt
+      publishAt,
+      autoDoneSkipAt: pick('autoDoneSkipAt', 'auto_done_skip_at') ? Number(pick('autoDoneSkipAt', 'auto_done_skip_at')) || null : null
     }
   };
 }
@@ -4429,7 +4574,7 @@ function syncListenProgress() {
   const current = audio.currentTime;
   const hasDuration = Number.isFinite(duration) && duration > 0;
   const pct = hasDuration ? clamp(current / duration, 0, 1) : 0;
-  if (!listenSeeking) {
+  if (!listenSeeking && performance.now() >= listenSeekHoldUntil) {
     seek.value = String(Math.round(pct * 1000));
     seek.style.setProperty('--seek', (pct * 100) + '%');
   }
@@ -4443,7 +4588,7 @@ function ensureListenGraph() {
     try {
       listenSource = ctx.createMediaElementSource($('#listenAudio'));
       listenAnalyser = ctx.createAnalyser();
-      listenAnalyser.fftSize = 512;
+      listenAnalyser.fftSize = 4096;
       listenAnalyser.smoothingTimeConstant = 0.82;
       listenSource.connect(listenAnalyser);
       listenAnalyser.connect(ctx.destination);
@@ -4503,19 +4648,24 @@ function drawSpectrum() {
     for (let i = 0; i < bars; i++) {
       const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
       const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
-      const b0 = Math.min(bins - 1, Math.max(0, Math.floor(f0 / nyquist * bins)));
-      const b1 = Math.min(bins, Math.max(b0 + 1, Math.ceil(f1 / nyquist * bins)));
+      const pos0 = Math.max(0, Math.min(bins - 1, f0 / nyquist * bins));
+      const pos1 = Math.max(pos0, Math.min(bins - 1, f1 / nyquist * bins));
+      const span = Math.max(0.25, pos1 - pos0);
+      const samples = Math.max(2, Math.min(16, Math.ceil(span * 2)));
       let peak = 0;
       let sum = 0;
       let count = 0;
-      for (let b = b0; b < b1; b++) {
-        const v = listenData[b];
+      for (let k = 0; k < samples; k++) {
+        const pos = Math.min(bins - 1.0001, pos0 + span * (k + 0.5) / samples);
+        const idx = Math.max(0, Math.min(bins - 2, Math.floor(pos)));
+        const frac = Math.min(1, Math.max(0, pos - idx));
+        const v = listenData[idx] * (1 - frac) + listenData[idx + 1] * frac;
         if (v > peak) peak = v;
         sum += v;
         count++;
       }
       const avg = count ? sum / count : 0;
-      const raw = Math.pow((peak * 0.65 + avg * 0.35) / 255, 1.2);
+      const raw = Math.pow((peak * 0.6 + avg * 0.4) / 255, 1.2);
       const prev = spectrumSmoothed[i] || 0;
       const next = raw > prev ? prev + (raw - prev) * 0.55 : prev + (raw - prev) * 0.16;
       spectrumSmoothed[i] = next;
@@ -4587,6 +4737,8 @@ async function startListening(item) {
   listeningActive = true;
   listeningItem = item;
   spectrumSmoothed = new Float32Array(0);
+  listenSeeking = false;
+  listenSeekHoldUntil = 0;
   $('#listenTitle').textContent = `${item.subject}${config.listening.title_suffix}`;
   $('#listenSub').textContent = item.audio.name || item.content;
   $('#listenTime').textContent = '00:00 / --:--';
@@ -4639,6 +4791,7 @@ function stopListening() {
   $('#listeningBar').setAttribute('aria-hidden', 'true');
   document.body.classList.remove('is-listening');
   listenSeeking = false;
+  listenSeekHoldUntil = 0;
   const seek = $('#listenSeek');
   if (seek) { seek.value = '0'; seek.style.setProperty('--seek', '0%'); }
   $('#listenTime').textContent = '00:00 / 00:00';
@@ -5400,6 +5553,7 @@ function checkAutoDone() {
     const info = dueInfo(item);
     if (!info || info.dueAt > now) continue;
     if (info.dueAt < autoDoneArmAt - 120000) continue;
+    if (Number(item.autoDoneSkipAt) === info.dueAt) continue;
     dueItems.push(item);
   }
   if (!dueItems.length) return;
@@ -6140,16 +6294,34 @@ function bindEvents() {
       const duration = audio ? audio.duration : NaN;
       if (!Number.isFinite(duration) || duration <= 0) return;
       const pct = clamp(Number(listenSeek.value) / 1000, 0, 1);
-      try { audio.currentTime = pct * duration; } catch (e) { /* metadata not ready */ }
+      const target = pct * duration;
+      listenSeekHoldUntil = performance.now() + 300;
+      try { audio.currentTime = target; } catch (e) { /* metadata not ready */ }
       listenSeek.style.setProperty('--seek', (pct * 100) + '%');
-      $('#listenTime').textContent = `${fmtClock(audio.currentTime)} / ${fmtClock(duration)}`;
+      $('#listenTime').textContent = `${fmtClock(target)} / ${fmtClock(duration)}`;
     };
-    listenSeek.addEventListener('pointerdown', () => { listenSeeking = true; });
-    listenSeek.addEventListener('input', () => { listenSeeking = true; applySeek(); });
-    listenSeek.addEventListener('change', () => { applySeek(); listenSeeking = false; syncListenProgress(); });
-    listenSeek.addEventListener('pointerup', () => { listenSeeking = false; syncListenProgress(); });
-    window.addEventListener('pointerup', () => { if (listenSeeking) { listenSeeking = false; syncListenProgress(); } });
-    listenSeek.addEventListener('keyup', () => { listenSeeking = false; syncListenProgress(); });
+    const releaseSeek = () => {
+      if (!listenSeeking) return;
+      listenSeeking = false;
+      listenSeekHoldUntil = performance.now() + 300;
+      setTimeout(() => {
+        if (listeningActive && !listenSeeking) syncListenProgress();
+      }, 330);
+    };
+    listenSeek.addEventListener('pointerdown', () => {
+      listenSeeking = true;
+      listenSeekHoldUntil = Infinity;
+    });
+    listenSeek.addEventListener('input', () => {
+      listenSeeking = true;
+      listenSeekHoldUntil = Infinity;
+      applySeek();
+    });
+    listenSeek.addEventListener('change', () => { applySeek(); releaseSeek(); });
+    listenSeek.addEventListener('pointerup', releaseSeek);
+    window.addEventListener('pointerup', releaseSeek);
+    listenSeek.addEventListener('keyup', releaseSeek);
+    listenSeek.addEventListener('blur', releaseSeek);
   }
   $('#moreBtn').addEventListener('click', event => {
     event.stopPropagation();
@@ -6276,7 +6448,20 @@ function bindEvents() {
     }
     answerPickRowId = '';
   });
-  $('#classIslandPickBtn').addEventListener('click', () => $('#classIslandDirInput').click());
+  $('#classIslandPickBtn').addEventListener('click', async () => {
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const handle = await window.showDirectoryPicker();
+        const files = await collectClassIslandFiles(handle);
+        await importClassIslandFolder(files, { directoryHandle: handle, folderName: handle.name });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        // 某些环境（file:// 或旧版 Edge）不允许目录句柄时，退回 input 选择。
+      }
+    }
+    $('#classIslandDirInput').click();
+  });
   $('#classIslandDirInput').addEventListener('change', event => {
     const files = event.target.files;
     importClassIslandFolder(files).catch(() => {});
@@ -6340,7 +6525,7 @@ function bindEvents() {
     const audio = $('#listenAudio');
     if (!audio) return;
     if (audio.paused) {
-      if (audio.ended || (Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - 0.05)) {
+      if (Number.isFinite(audio.duration) && audio.duration > 0 && audio.currentTime >= audio.duration - 0.05) {
         try { audio.currentTime = 0; } catch (e) { /* ignore */ }
       }
       const ctx = getAudioCtx();
@@ -6364,6 +6549,10 @@ function bindEvents() {
     listenAudio.addEventListener('ended', () => {
       updateListenButton();
       syncListenProgress();
+      setTimeout(() => {
+        const currentAudio = $('#listenAudio');
+        if (listeningActive && currentAudio && currentAudio.ended) stopListening();
+      }, 350);
     });
   }
 
@@ -6698,7 +6887,8 @@ function sanitizeItems(list, dayHint = '') {
       })),
       order: value.order,
       createdAt: value.createdAt,
-      publishAt: value.publishAt
+      publishAt: value.publishAt,
+      autoDoneSkipAt: value.autoDoneSkipAt || null
     });
   });
   return out;
