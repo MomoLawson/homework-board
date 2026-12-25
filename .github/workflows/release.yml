@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'native/server/go.mod'
+          cache: true
+          cache-dependency-path: 'native/server/go.sum'
+
+      - name: Check JavaScript syntax
+        run: node --check src/app.js
+
+      - name: Build single HTML
+        run: python scripts/build.py
+
+      - name: Test and build Windows server
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native/server
+          export CGO_ENABLED=0
+          HW_ICO_OUT=icon.ico go test ./...
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico icon.ico -manifest app.manifest -o rsrc_windows_amd64.syso
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../作业板服务器.exe .
+
+      - name: Package update zip
+        run: python scripts/package.py
+
+      - name: Package browser fallback zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          tag = __import__('os').environ['GITHUB_REF_NAME']
+          base = Path('.')
+          out = base / f'作业板浏览器版_{tag}.zip'
+          files = ['作业板.html', '作业板服务器.exe', '启动作业板.bat', 'config.yaml', 'server.ps1', '使用说明.md', 'README.md', 'LICENSE']
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+              for name in files:
+                  p = base / name
+                  if p.exists():
+                      z.write(p, name)
+              for name in ['update.ps1', '更新作业板.bat', '更新说明.txt']:
+                  p = base / '更新包' / name
+                  if p.exists():
+                      z.write(p, '更新包/' + name)
+          print('packaged', out.name, out.stat().st_size)
+          PY
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          gh release create "$tag" \
+            "作业板浏览器版_${tag}.zip" \
+            作业板更新包_*.zip \
+            --title "作业板 ${tag}" \
+            --generate-notes

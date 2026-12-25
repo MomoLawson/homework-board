@@ -6,3 +6,10 @@ _升级备份_*/
 __pycache__/
 更新包/payload/
 作业板服务器设置.json
+作业板.html
+作业板服务器.exe
+native/server/icon.ico
+native/server/rsrc_windows_amd64.syso
+node_modules/
+dist/
+*.log

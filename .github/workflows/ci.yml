@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'native/server/go.mod'
+          cache: true
+          cache-dependency-path: 'native/server/go.sum'
+
+      - name: Check JavaScript syntax
+        run: node --check src/app.js
+
+      - name: Build single HTML
+        run: python scripts/build.py
+
+      - name: Test and build Windows server
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native/server
+          export CGO_ENABLED=0
+          HW_ICO_OUT=icon.ico go test ./...
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico icon.ico -manifest app.manifest -o rsrc_windows_amd64.syso
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../作业板服务器.exe .
+
+      - name: Package update zip
+        run: python scripts/package.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homework-board-windows
+          if-no-files-found: error
+          path: |
+            作业板.html
+            作业板服务器.exe
+            作业板更新包_*.zip
