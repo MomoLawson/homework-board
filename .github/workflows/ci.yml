@@ -56,6 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           cd native/helper
+          CGO_ENABLED=0 go test ./...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../electron/helper/作业板辅助工具.exe .
 
       - name: Prepare Electron assets

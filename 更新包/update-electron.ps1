@@ -106,7 +106,7 @@ if (Test-NeedAdmin $installDir) {
   }
 }
 
-while (Get-Process -Name $AppName -ErrorAction SilentlyContinue) {
+while ((Get-Process -Name $AppName -ErrorAction SilentlyContinue) -or (Get-Process -Name ($AppName + '辅助工具') -ErrorAction SilentlyContinue)) {
   Write-Host ''
   Write-Host '检测到作业板正在运行。请右键托盘图标 →「退出应用」，完全退出后继续。'
   $line = Read-Host '退出后按 Enter 继续；输入 Q 取消'
