@@ -2,61 +2,31 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"image"
-	"image/color"
+	"image/draw"
+	"image/png"
 )
 
-func insideRounded(x, y, size, radius float64) bool {
-	cx := x
-	if cx < radius {
-		cx = radius
-	} else if cx > size-radius {
-		cx = size - radius
-	}
-	cy := y
-	if cy < radius {
-		cy = radius
-	} else if cy > size-radius {
-		cy = size - radius
-	}
-	dx, dy := x-cx, y-cy
-	return dx*dx+dy*dy <= radius*radius
-}
+// icon.png 是选定品牌 Logo 的 256×256 版本；嵌入后用于托盘、Gio 控制台和 exe 图标。
+//
+//go:embed icon.png
+var iconPNG []byte
 
-func fillIconRect(img *image.NRGBA, x0, y0, x1, y1 int, c color.NRGBA) {
-	b := img.Bounds()
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if image.Pt(x, y).In(b) {
-				img.SetNRGBA(x, y, c)
-			}
-		}
-	}
-}
-
-// buildIconImage 生成 64×64 的程序图标：深色圆角底 + 琥珀色书脊 + 浅色横线。
+// buildIconImage 返回内嵌的品牌图标（透明圆角外缘）。
 func buildIconImage() *image.NRGBA {
-	const size = 64
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			if !insideRounded(float64(x)+0.5, float64(y)+0.5, size, 14) {
-				continue
-			}
-			shade := uint8(24 - y/8)
-			img.SetNRGBA(x, y, color.NRGBA{R: shade + 4, G: shade + 12, B: shade + 2, A: 255})
-		}
+	img, err := png.Decode(bytes.NewReader(iconPNG))
+	if err != nil {
+		panic("decode embedded icon.png: " + err.Error())
 	}
-	amber := color.NRGBA{R: 0xF2, G: 0xB2, B: 0x3E, A: 0xFF}
-	white := color.NRGBA{R: 0xEE, G: 0xF4, B: 0xEC, A: 0xFF}
-	dim := color.NRGBA{R: 0x7E, G: 0x99, B: 0x87, A: 0xFF}
-	fillIconRect(img, 11, 14, 17, 50, amber)
-	fillIconRect(img, 23, 19, 51, 23, white)
-	fillIconRect(img, 23, 28, 45, 31, dim)
-	fillIconRect(img, 23, 36, 49, 39, dim)
-	fillIconRect(img, 23, 44, 39, 47, dim)
-	return img
+	if nrgba, ok := img.(*image.NRGBA); ok {
+		return nrgba
+	}
+	b := img.Bounds()
+	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
+	return dst
 }
 
 // buildICOBytes 生成 32 位 BMP ICO（Windows 托盘与窗口图标使用）。

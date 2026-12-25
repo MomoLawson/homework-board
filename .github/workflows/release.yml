@@ -76,6 +76,7 @@ jobs:
           set -euo pipefail
           cd native/helper
           CGO_ENABLED=0 go test ./...
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico ../../native/server/icon.ico -o rsrc_windows_amd64.syso
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../electron/helper/作业板辅助工具.exe .
 
       - name: Prepare Electron assets
@@ -83,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p electron/assets electron/helper
-          go run scripts/electron_icon.go electron/assets/icon.ico
+          go run scripts/electron_icon.go branding/logo-256.png electron/assets/icon.ico
 
       - name: Install Electron dependencies
         working-directory: electron

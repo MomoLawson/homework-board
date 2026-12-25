@@ -1,5 +1,5 @@
-// 生成 Electron 使用的 256×256 程序图标（ICO 内嵌 32 位 BMP）。
-// 用法：go run scripts/electron_icon.go electron/assets/icon.ico
+// 把品牌 256×256 PNG 转为 Windows ICO（32 位 BMP），供 Electron 应用、托盘和安装器使用。
+// 用法：go run scripts/electron_icon.go branding/logo-256.png electron/assets/icon.ico
 package main
 
 import (
@@ -7,58 +7,30 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
-	"image/color"
+	"image/draw"
+	"image/png"
 	"os"
 )
 
-func insideRounded(x, y, size, radius float64) bool {
-	cx, cy := x, y
-	if cx < radius {
-		cx = radius
-	} else if cx > size-radius {
-		cx = size - radius
+func loadIcon(path string) (*image.NRGBA, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
 	}
-	if cy < radius {
-		cy = radius
-	} else if cy > size-radius {
-		cy = size - radius
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
 	}
-	dx, dy := x-cx, y-cy
-	return dx*dx+dy*dy <= radius*radius
-}
-
-func fillRect(img *image.NRGBA, x0, y0, x1, y1 int, c color.NRGBA) {
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if image.Pt(x, y).In(img.Bounds()) {
-				img.SetNRGBA(x, y, c)
-			}
-		}
+	b := img.Bounds()
+	if b.Dx() != 256 || b.Dy() != 256 {
+		return nil, fmt.Errorf("icon must be 256x256, got %dx%d", b.Dx(), b.Dy())
 	}
-}
-
-func buildIcon(size int) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	s := float64(size) / 64.0
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			if !insideRounded(float64(x)+0.5, float64(y)+0.5, float64(size), 14*s) {
-				continue
-			}
-			shade := uint8(24 - y/8)
-			img.SetNRGBA(x, y, color.NRGBA{R: shade + 4, G: shade + 12, B: shade + 2, A: 255})
-		}
+	if nrgba, ok := img.(*image.NRGBA); ok {
+		return nrgba, nil
 	}
-	amber := color.NRGBA{R: 0xF2, G: 0xB2, B: 0x3E, A: 0xFF}
-	white := color.NRGBA{R: 0xEE, G: 0xF4, B: 0xEC, A: 0xFF}
-	dim := color.NRGBA{R: 0x7E, G: 0x99, B: 0x87, A: 0xFF}
-	r := func(v float64) int { return int(v * s) }
-	fillRect(img, r(11), r(14), r(17), r(50), amber)
-	fillRect(img, r(23), r(19), r(51), r(23), white)
-	fillRect(img, r(23), r(28), r(45), r(31), dim)
-	fillRect(img, r(23), r(36), r(49), r(39), dim)
-	fillRect(img, r(23), r(44), r(39), r(47), dim)
-	return img
+	dst := image.NewNRGBA(image.Rect(0, 0, 256, 256))
+	draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
+	return dst, nil
 }
 
 func buildICO(img *image.NRGBA) []byte {
@@ -89,7 +61,7 @@ func buildICO(img *image.NRGBA) []byte {
 	binary.LittleEndian.PutUint16(header[0:], 0)
 	binary.LittleEndian.PutUint16(header[2:], 1)
 	binary.LittleEndian.PutUint16(header[4:], 1)
-	header[6] = byte(w)
+	header[6] = byte(w) // 256 编码为 0
 	header[7] = byte(h)
 	binary.LittleEndian.PutUint16(header[10:], 1)
 	binary.LittleEndian.PutUint16(header[12:], 32)
@@ -111,14 +83,19 @@ func buildICO(img *image.NRGBA) []byte {
 }
 
 func main() {
-	out := "electron/assets/icon.ico"
-	if len(os.Args) > 1 {
-		out = os.Args[1]
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: go run scripts/electron_icon.go <logo-256.png> <icon.ico>")
+		os.Exit(2)
 	}
-	data := buildICO(buildIcon(256))
-	if err := os.WriteFile(out, data, 0o644); err != nil {
+	img, err := loadIcon(os.Args[1])
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("wrote", out, len(data))
+	data := buildICO(img)
+	if err := os.WriteFile(os.Args[2], data, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println("wrote", os.Args[2], len(data))
 }

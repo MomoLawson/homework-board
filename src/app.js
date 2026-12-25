@@ -5287,7 +5287,6 @@ function applyConfig() {
   root.setProperty('--item-gap', config.display.item_gap + 'px');
   root.setProperty('--contrast', String(config.display.contrast));
 
-  $('#brandMark').textContent = config.app.mark;
   $('#brandTitle').textContent = config.app.title;
   $('#brandClass').textContent = config.app.class_name || '未设置班级';
   $('#brandSubtitle').textContent = config.app.subtitle || 'NIGHT STUDY · HOMEWORK BOARD';

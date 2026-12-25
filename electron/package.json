@@ -1,7 +1,7 @@
 {
   "name": "homework-board",
   "productName": "作业板",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "description": "面向教室大屏的离线作业板",
   "main": "main.js",
   "author": "MomoLawson",

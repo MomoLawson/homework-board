@@ -23,8 +23,9 @@ func TestBuildICOFormat(t *testing.T) {
 	if binary.LittleEndian.Uint16(ico[4:]) != 1 {
 		t.Fatal("ICO must contain exactly one image")
 	}
-	if ico[6] != 64 || ico[7] != 64 {
-		t.Fatalf("unexpected icon dimensions: %dx%d", ico[6], ico[7])
+	// ICO 目录项用 0 表示 256 像素。
+	if ico[6] != 0 || ico[7] != 0 {
+		t.Fatalf("unexpected icon dimensions bytes: %dx%d (expected 256x256)", ico[6], ico[7])
 	}
 	if binary.LittleEndian.Uint16(ico[12:]) != 32 {
 		t.Fatal("icon must be 32-bit")
