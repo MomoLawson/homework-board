@@ -25,13 +25,13 @@
 
 ## Electron 4.x 桌面版
 
-- 安装包：`作业板安装包_4.0.0.exe`（GitHub Releases 中的 `homework-board-setup-4.0.0.exe`），NSIS 安装向导，支持当前用户安装 / 所有用户安装、自选安装目录，暂时未签名。
+- 安装包：`作业板安装包_4.0.1.exe`（GitHub Releases 中的 `homework-board-setup-4.0.1.exe`），NSIS 安装向导，支持当前用户安装 / 所有用户安装、自选安装目录，暂时未签名。
 - 数据目录：默认 `%APPDATA%\作业板\作业数据`，应用设置 `%APPDATA%\作业板\应用设置.json`；卸载时默认保留数据，卸载器会询问是否同时删除。
 - 托盘：左键打开作业板；右键菜单为「打开作业板 / 作业板设置 / 应用设置 / 退出应用」。单实例运行，再次启动会唤醒已有窗口。
 - 首次启动：Gio 五步引导（欢迎 → 数据迁移 → 开机自启与托盘 → 自动关机 → 完成）。
 - Gio 辅助工具：`作业板辅助工具.exe`，负责应用设置、首次引导、独立关机倒计时、数据迁移/更改数据目录/U 盘导出与恢复；数据操作成功后会自动重启 Electron 应用。
 - 自动关机：默认关闭；时间默认 22:00，倒计时默认 60 秒（5–600 秒）。作业板窗口聚焦且处于 HTML 全屏时使用板内倒计时，其余情况使用独立倒计时（渲染器可选 Gio 默认 / Electron）；取消后当天不再触发，错过不补执行。
-- 日常更新：GitHub Releases 中的 `homework-board-update-v4.0.0.zip`（整包程序文件 + `update.ps1`，脚本为 GBK 编码，自动定位安装目录，必要时提权；更新前需手动退出应用，不碰 `%APPDATA%` 数据）。
+- 日常更新：GitHub Releases 中的 `homework-board-update-v4.0.1.zip`（整包程序文件 + `update.ps1`，脚本为 GBK 编码，自动定位安装目录，必要时提权；更新前需手动退出应用，不碰 `%APPDATA%` 数据）。
 - 浏览器备用版仍在 Releases 的 `homework-board-browser-vX.Y.Z.zip` 中提供。
 
 ## 构建
@@ -55,7 +55,7 @@ go run ../../scripts/electron_icon.go ../../electron/assets/icon.ico
 cd ../../electron
 npm ci
 npx electron-builder --win nsis --x64 --publish never
-python ../scripts/package_electron_update.py v4.0.0
+python ../scripts/package_electron_update.py v4.0.1
 ```
 
 本机调试 Electron（macOS/Linux 需把辅助工具换成对应平台构建；`HW_APPDATA_DIR` 可隔离测试数据目录）：

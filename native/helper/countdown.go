@@ -73,6 +73,8 @@ func runCountdown(seconds int, preview bool) {
 				gtx := app.NewContext(&ops, e)
 				ui.layout(gtx)
 				e.Frame(gtx.Ops)
+			default:
+				handleCountdownPlatformEvent(e)
 			}
 		}
 	}()

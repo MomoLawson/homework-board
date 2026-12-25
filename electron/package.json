@@ -1,7 +1,7 @@
 {
   "name": "homework-board",
   "productName": "作业板",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "面向教室大屏的离线作业板",
   "main": "main.js",
   "author": "MomoLawson",
@@ -32,14 +32,18 @@
       {
         "from": "helper",
         "to": "helper",
-        "filter": ["作业板辅助工具.exe"]
+        "filter": [
+          "作业板辅助工具.exe"
+        ]
       }
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icon.ico",
