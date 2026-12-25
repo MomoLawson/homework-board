@@ -12,3 +12,12 @@ html = head + '<style>\n' + css + '\n</style>\n<style id="experimentalGlassStyle
 out=base/'作业板.html'
 out.write_text(html,encoding='utf-8')
 print('built',out,len(html.encode()))
+
+# Electron 渲染层：打包时直接使用同一份构建产物
+electron_renderer = base / 'electron' / 'renderer'
+electron_renderer.mkdir(parents=True, exist_ok=True)
+(electron_renderer / '作业板.html').write_text(html, encoding='utf-8')
+countdown_src = src / 'countdown.html'
+if countdown_src.exists():
+    (electron_renderer / 'countdown.html').write_text(countdown_src.read_text(encoding='utf-8'), encoding='utf-8')
+print('electrons assets ready', electron_renderer)

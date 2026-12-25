@@ -15,6 +15,7 @@ const WEEKDAYS = ['周日','周一','周二','周三','周四','周五','周六'
 const PALETTE = ['#E8A66B','#6FB4E8','#A79BF2','#62D3B0','#F2C14E','#8FD16A','#E88C8C','#C9A87C','#64C7D8'];
 
 const DEMO = new URLSearchParams(location.search).has('demo');
+const HW_BRIDGE = (typeof window !== 'undefined' && window.homeworkBridge && window.homeworkBridge.isElectron) ? window.homeworkBridge : null;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -988,6 +989,9 @@ let shutdownToken = '';
 let shutdownTimer = null;
 let shutdownRemaining = 10;
 let shutdownActive = false;
+let shutdownAuto = false;
+let shutdownAutoPreview = false;
+let shutdownAutoDone = false;
 const moreHold = { active: false, start: 0, timer: 0, triggered: false, suppressClick: false };
 let passwordResolve = null;
 
@@ -4077,6 +4081,11 @@ function applyGlobalData(data) {
 }
 
 async function fetchServerState(date) {
+  if (HW_BRIDGE) {
+    const data = await HW_BRIDGE.getState(date);
+    if (!data || typeof data !== 'object') throw new Error('返回数据无效');
+    return data;
+  }
   const response = await fetch('/api/state?date=' + encodeURIComponent(date), { cache: 'no-store' });
   if (!response.ok) throw new Error('HTTP ' + response.status);
   const data = await response.json();
@@ -4096,7 +4105,7 @@ async function loadBundledConfig() {
 }
 
 async function initServerMode() {
-  if (!/^https?:$/.test(location.protocol)) return false;
+  if (!HW_BRIDGE && !/^https?:$/.test(location.protocol)) return false;
   try {
     const state = await fetchServerState(today);
     let globalData = state.global;
@@ -4249,18 +4258,24 @@ async function saveServer(manual = false) {
     const days = await collectDaysForSave();
     const signedDays = {};
     for (const [dayKey, dayData] of Object.entries(days)) signedDays[dayKey] = signSnapshot(dayData);
-    const response = await fetch('/api/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ global: signSnapshot(globalSnapshot()), days: signedDays })
-    });
-    if (!response.ok) throw new Error('本地服务保存失败（HTTP ' + response.status + '）');
+    const payload = { global: signSnapshot(globalSnapshot()), days: signedDays };
+    if (HW_BRIDGE) {
+      const result = await HW_BRIDGE.save(payload);
+      if (!result || !result.ok) throw new Error('本地应用保存失败');
+    } else {
+      const response = await fetch('/api/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) throw new Error('本地服务保存失败（HTTP ' + response.status + '）');
+    }
     lastSavedAt = Date.now();
     dataError = '';
     if (seq === changeSeq) dirty = false;
     else { dirty = true; saveQueued = true; }
     refreshDataUI();
-    if (manual) toast('已保存到 HTML 同级目录的 作业数据/');
+    if (manual) toast(HW_BRIDGE ? '已保存到作业数据文件夹' : '已保存到 HTML 同级目录的 作业数据/');
     return true;
   } catch (err) {
     dataError = err && err.message ? err.message : '未知错误';
@@ -4476,7 +4491,7 @@ async function refreshAudioUrls() {
     audioUrls.clear();
     for (const item of todayItems()) {
       if (!item.audio || !item.audio.file) continue;
-      audioUrls.set(item.audio.file, '/api/audio/' + encodeURIComponent(item.audio.file));
+      audioUrls.set(item.audio.file, HW_BRIDGE ? HW_BRIDGE.audioUrl(item.audio.file) : '/api/audio/' + encodeURIComponent(item.audio.file));
       audioPersisted.add(item.audio.file);
     }
     return;
@@ -4508,7 +4523,7 @@ async function refreshAudioUrls() {
 async function getAudioUrl(item) {
   const file = item && item.audio && item.audio.file;
   if (!file) return null;
-  if (serverMode) return '/api/audio/' + encodeURIComponent(file);
+  if (serverMode) return HW_BRIDGE ? HW_BRIDGE.audioUrl(file) : '/api/audio/' + encodeURIComponent(file);
   if (audioUrls.has(file)) return audioUrls.get(file);
   if (audioBlobs.has(file)) {
     const url = URL.createObjectURL(audioBlobs.get(file));
@@ -4535,11 +4550,16 @@ async function persistAudioFiles() {
   if (!pending.length) return;
   if (serverMode) {
     for (const [file, blob] of pending) {
-      const response = await fetch('/api/audio?name=' + encodeURIComponent(file), {
-        method: 'POST',
-        body: blob
-      });
-      if (!response.ok) throw new Error('音频上传失败');
+      if (HW_BRIDGE) {
+        const result = await HW_BRIDGE.uploadAudio(file, await blob.arrayBuffer());
+        if (!result || !result.ok) throw new Error('音频上传失败');
+      } else {
+        const response = await fetch('/api/audio?name=' + encodeURIComponent(file), {
+          method: 'POST',
+          body: blob
+        });
+        if (!response.ok) throw new Error('音频上传失败');
+      }
       audioPersisted.add(file);
     }
     return;
@@ -5103,12 +5123,17 @@ function endMoreHold() {
 function startShutdownSequence() {
   if (shutdownActive) return;
   shutdownActive = true;
+  shutdownAuto = false;
+  shutdownAutoPreview = false;
+  shutdownAutoDone = false;
   closeMoreMenu();
   resetMoreHoldVisual();
   shutdownRemaining = 10;
   const overlay = $('#shutdownOverlay');
   const count = $('#shutdownCount');
   const mode = $('#shutdownMode');
+  const warning = overlay && overlay.querySelector('.shutdown-warning');
+  if (warning) warning.textContent = '长按确认已完成。倒计时结束后执行关机；按 Esc 或下方按钮可取消。';
   if (count) count.textContent = '10';
   if (mode) {
     mode.textContent = serverMode && shutdownToken
@@ -5131,10 +5156,59 @@ function startShutdownSequence() {
   }, 1000);
 }
 
+function startAutoShutdownCountdown(seconds, preview = false) {
+  if (shutdownActive) closeShutdownOverlay();
+  shutdownActive = true;
+  shutdownAuto = true;
+  shutdownAutoPreview = !!preview;
+  shutdownAutoDone = false;
+  shutdownRemaining = Math.max(1, Math.floor(Number(seconds) || 60));
+  const overlay = $('#shutdownOverlay');
+  const count = $('#shutdownCount');
+  const mode = $('#shutdownMode');
+  const warning = overlay && overlay.querySelector('.shutdown-warning');
+  if (count) count.textContent = String(shutdownRemaining);
+  if (mode) {
+    mode.textContent = shutdownAutoPreview
+      ? '自动关机预览 · 不会执行关机'
+      : '自动关机 · 倒计时结束将关机';
+  }
+  if (warning) warning.textContent = shutdownAutoPreview
+    ? '这是预览。倒计时结束后自动关闭；按 Esc 或下方按钮可提前取消。'
+    : '自动关机即将开始。倒计时结束后执行关机；按 Esc 或下方按钮可取消本次关机。';
+  if (overlay) {
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+  document.body.classList.add('shutdown-open');
+  if (shutdownTimer) clearInterval(shutdownTimer);
+  shutdownTimer = setInterval(() => {
+    shutdownRemaining -= 1;
+    if (count) count.textContent = String(Math.max(0, shutdownRemaining));
+    if (shutdownRemaining > 0) return;
+    clearInterval(shutdownTimer);
+    shutdownTimer = null;
+    shutdownAutoDone = true;
+    if (!shutdownAutoPreview) {
+      if (mode) mode.textContent = '正在关机…';
+      return;
+    }
+    if (mode) mode.textContent = '预览结束';
+    setTimeout(() => { if (shutdownAuto && shutdownAutoPreview) closeShutdownOverlay(); }, 900);
+  }, 1000);
+}
+
 function closeShutdownOverlay() {
+  const cancelAuto = shutdownAuto && !shutdownAutoPreview && !shutdownAutoDone;
   if (shutdownTimer) clearInterval(shutdownTimer);
   shutdownTimer = null;
   shutdownActive = false;
+  shutdownAuto = false;
+  shutdownAutoPreview = false;
+  shutdownAutoDone = false;
+  if (cancelAuto && HW_BRIDGE && HW_BRIDGE.cancelAutoShutdown) {
+    try { HW_BRIDGE.cancelAutoShutdown(); } catch (e) { /* ignore */ }
+  }
   const overlay = $('#shutdownOverlay');
   if (overlay) {
     overlay.classList.remove('is-open');
@@ -5153,12 +5227,17 @@ async function executeShutdown() {
   }
   if (mode) mode.textContent = '正在执行关机…';
   try {
-    const response = await fetch('/api/shutdown', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: shutdownToken })
-    });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (HW_BRIDGE) {
+      const result = await HW_BRIDGE.shutdown();
+      if (!result || !result.ok) throw new Error(result && result.error ? result.error : '本地应用无响应');
+    } else {
+      const response = await fetch('/api/shutdown', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: shutdownToken })
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+    }
     if (mode) mode.textContent = '关机指令已发送…';
   } catch (e) {
     if (mode) mode.textContent = '关机请求失败：' + (e.message || '本地服务无响应');
@@ -6820,13 +6899,18 @@ async function openSeewoApp(appId) {
     return;
   }
   try {
-    const response = await fetch('/api/open', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ app: appId })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    if (HW_BRIDGE) {
+      const data = await HW_BRIDGE.openApp(appId);
+      if (!data || !data.ok) throw new Error(data && data.error ? data.error : '本地应用无响应');
+    } else {
+      const response = await fetch('/api/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ app: appId })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    }
     toast(`已打开${name}`);
   } catch (e) {
     toast(`打开${name}失败：` + (e.message || '未找到程序'), { duration: 6200 });
@@ -7024,6 +7108,25 @@ function init() {
   drawHistory();
   refreshDataUI();
   initServerMode();
+
+  if (HW_BRIDGE) {
+    const appSettingsBtn = $('#appSettingsBtn');
+    if (appSettingsBtn) {
+      appSettingsBtn.hidden = false;
+      appSettingsBtn.addEventListener('click', () => {
+        if (HW_BRIDGE.openAppSettings) HW_BRIDGE.openAppSettings();
+      });
+    }
+    if (HW_BRIDGE.onOpenBoardSettings) {
+      HW_BRIDGE.onOpenBoardSettings(() => { openSettings().catch(() => {}); });
+    }
+    if (HW_BRIDGE.onAutoShutdown) {
+      HW_BRIDGE.onAutoShutdown(options => {
+        if (!options) return;
+        startAutoShutdownCountdown(options.seconds, !!options.preview);
+      });
+    }
+  }
 
   setInterval(() => {
     updateClock();

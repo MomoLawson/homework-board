@@ -51,11 +51,37 @@ jobs:
       - name: Package update zip
         run: python scripts/package.py
 
+      - name: Build Gio helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native/helper
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../electron/helper/作业板辅助工具.exe .
+
+      - name: Prepare Electron assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p electron/assets electron/helper
+          cp native/server/icon.ico electron/assets/icon.ico
+
+      - name: Install Electron dependencies
+        working-directory: electron
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Electron installer
+        working-directory: electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
       - uses: actions/upload-artifact@v4
         with:
           name: homework-board-windows
           if-no-files-found: error
+          retention-days: 3
           path: |
             作业板.html
             作业板服务器.exe
             作业板更新包_*.zip
+            dist-electron/homework-board-setup-*.exe

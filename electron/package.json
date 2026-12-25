@@ -1,0 +1,61 @@
+{
+  "name": "homework-board",
+  "productName": "作业板",
+  "version": "4.0.0",
+  "description": "面向教室大屏的离线作业板",
+  "main": "main.js",
+  "author": "MomoLawson",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "cn.homeworkboard.app",
+    "productName": "作业板",
+    "copyright": "Copyright (c) 2026 MomoLawson",
+    "directories": {
+      "output": "../dist-electron"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "helper",
+        "to": "helper",
+        "filter": ["作业板辅助工具.exe"]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "homework-board-setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "作业板",
+      "deleteAppDataOnUninstall": false,
+      "include": "nsis-custom.nsh",
+      "artifactName": "homework-board-setup-${version}.${ext}"
+    }
+  }
+}

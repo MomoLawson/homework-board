@@ -47,9 +47,6 @@ jobs:
           go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico icon.ico -manifest app.manifest -o rsrc_windows_amd64.syso
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../作业板服务器.exe .
 
-      - name: Package update zip
-        run: python scripts/package.py
-
       - name: Package browser fallback zip
         shell: bash
         run: |
@@ -59,7 +56,7 @@ jobs:
           from pathlib import Path
           tag = __import__('os').environ['GITHUB_REF_NAME']
           base = Path('.')
-          out = base / f'作业板浏览器版_{tag}.zip'
+          out = base / f'homework-board-browser-{tag}.zip'
           files = ['作业板.html', '作业板服务器.exe', '启动作业板.bat', 'config.yaml', 'server.ps1', '使用说明.md', 'README.md', 'LICENSE']
           with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
               for name in files:
@@ -73,6 +70,33 @@ jobs:
           print('packaged', out.name, out.stat().st_size)
           PY
 
+      - name: Build Gio helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native/helper
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o ../../electron/helper/作业板辅助工具.exe .
+
+      - name: Prepare Electron assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p electron/assets electron/helper
+          cp native/server/icon.ico electron/assets/icon.ico
+
+      - name: Install Electron dependencies
+        working-directory: electron
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Electron installer
+        working-directory: electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Package Electron update zip
+        run: python scripts/package_electron_update.py
+
       - name: Create GitHub Release
         shell: bash
         env:
@@ -80,8 +104,10 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          installer="$(ls dist-electron/homework-board-setup-*.exe | head -n 1)"
           gh release create "$tag" \
-            "作业板浏览器版_${tag}.zip" \
-            作业板更新包_*.zip \
+            "$installer" \
+            "homework-board-update-${tag}.zip" \
+            "homework-board-browser-${tag}.zip" \
             --title "作业板 ${tag}" \
             --generate-notes

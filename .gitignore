@@ -13,3 +13,7 @@ native/server/rsrc_windows_amd64.syso
 node_modules/
 dist/
 *.log
+electron/renderer/
+electron/helper/*.exe
+electron/assets/icon.ico
+dist-electron/
