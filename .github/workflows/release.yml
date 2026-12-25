@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p electron/assets electron/helper
-          cp native/server/icon.ico electron/assets/icon.ico
+          go run scripts/electron_icon.go electron/assets/icon.ico
 
       - name: Install Electron dependencies
         working-directory: electron

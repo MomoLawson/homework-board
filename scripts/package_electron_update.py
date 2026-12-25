@@ -9,7 +9,7 @@ import zipfile
 base = Path(__file__).resolve().parent.parent
 unpacked = base / 'dist-electron' / 'win-unpacked'
 updater = base / '更新包' / 'update-electron.ps1'
-tag = os.environ.get('GITHUB_REF_NAME', '') or sys.argv[1] if len(sys.argv) > 1 else os.environ.get('GITHUB_REF_NAME', '')
+tag = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('GITHUB_REF_NAME', '')
 if not tag:
     tag = 'dev'
 if not unpacked.is_dir():
