@@ -35,6 +35,10 @@
         "filter": [
           "作业板辅助工具.exe"
         ]
+      },
+      {
+        "from": "../native/helper/fonts/OFL.txt",
+        "to": "licenses/NotoSansCJK-OFL.txt"
       }
     ],
     "win": {
