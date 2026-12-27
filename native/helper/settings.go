@@ -83,6 +83,18 @@ func normalizeSettings(s *AppSettings) {
 	}
 }
 
+// cleanUserPath 去掉文件夹选择器等从 Windows 传来的 BOM、首尾空白。
+// Windows PowerShell 5.1 的 UTF8 编码会写入 BOM；如果不去掉，文件路径会变成非法路径，
+// 导致“选择了带有作业数据的文件夹却找不到数据”。
+func cleanUserPath(value string) string {
+	value = strings.TrimSpace(value)
+	for strings.HasPrefix(value, "\uFEFF") {
+		value = strings.TrimPrefix(value, "\uFEFF")
+		value = strings.TrimSpace(value)
+	}
+	return value
+}
+
 func validClock(value string) bool {
 	if len(value) != 5 || value[2] != ':' {
 		return false
@@ -166,6 +178,7 @@ func looksLikeDataDir(dir string) bool {
 // resolveSourceDataDir 兼容：旧作业板目录（含 作业数据）、U 盘根目录（含 作业板数据）、
 // 以及直接选中的数据目录 / U 盘备份目录。
 func resolveSourceDataDir(source string) (string, error) {
+	source = cleanUserPath(source)
 	abs, err := filepath.Abs(source)
 	if err != nil {
 		return "", err
@@ -287,6 +300,7 @@ const title = "作业板"
 // migrateIntoCurrent 将 sourcePath 解析出的数据复制到 current。目标已有数据时必须明确确认，
 // 确认后先自动备份再覆盖。firstRun 为 true 时不会递增 DataRevision；调用方决定是否重启。
 func migrateIntoCurrent(settings *AppSettings, settingsPath, sourcePath string, firstRun bool) (bool, string, error) {
+	sourcePath = cleanUserPath(sourcePath)
 	src, err := resolveSourceDataDir(sourcePath)
 	if err != nil {
 		return false, "", err
@@ -338,7 +352,7 @@ func migrateIntoCurrent(settings *AppSettings, settingsPath, sourcePath string, 
 
 // changeDataDir 将当前数据复制到 newDir；要求 newDir 为空或不存在。成功后才切换。
 func changeDataDir(settings *AppSettings, settingsPath, newDir string) (bool, string, error) {
-	newDir = strings.TrimSpace(newDir)
+	newDir = cleanUserPath(newDir)
 	if newDir == "" {
 		return false, "已取消。", nil
 	}
@@ -376,7 +390,7 @@ func changeDataDir(settings *AppSettings, settingsPath, newDir string) (bool, st
 }
 
 func exportToUsb(settings AppSettings, usbRoot string) (bool, string, error) {
-	usbRoot = strings.TrimSpace(usbRoot)
+	usbRoot = cleanUserPath(usbRoot)
 	if usbRoot == "" {
 		return false, "已取消。", nil
 	}

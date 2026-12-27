@@ -13,7 +13,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -35,13 +34,11 @@ func runCountdown(seconds int, preview bool) {
 		seconds = 600
 	}
 	ui := &countdownUI{
-		th:      material.NewTheme(),
+		th:      newBundledTheme(),
 		preview: preview,
 		seconds: seconds,
 		endTime: time.Now().Add(time.Duration(seconds) * time.Second),
 	}
-	ui.th.Shaper = text.NewShaper()
-
 	// Windows 下轮询 Esc。倒计时窗口是全屏置顶的，Esc 用于取消本次关机/预览。
 	go func() {
 		ticker := time.NewTicker(80 * time.Millisecond)

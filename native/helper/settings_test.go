@@ -114,3 +114,39 @@ func TestChangeDataDirAndExport(t *testing.T) {
 		t.Fatal("export must not include app settings")
 	}
 }
+
+func TestCleanUserPathBOM(t *testing.T) {
+	path := `C:\\教室\\作业数据`
+	got := cleanUserPath("\uFEFF  " + path + "  ")
+	if got != path {
+		t.Fatalf("BOM path not cleaned: %q", got)
+	}
+}
+
+func TestResolveSourceDataDirWithBOM(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "作业数据", "_学习数据.json"), "{}")
+	got, err := resolveSourceDataDir("\uFEFF" + root)
+	if err != nil {
+		t.Fatalf("BOM-prefixed source should resolve: %v", err)
+	}
+	if got != filepath.Join(root, "作业数据") {
+		t.Fatalf("unexpected resolved path: %q", got)
+	}
+}
+
+func TestMigrateWithBOMSource(t *testing.T) {
+	srcRoot := t.TempDir()
+	writeFile(t, filepath.Join(srcRoot, "作业数据", "_学习数据.json"), `{"config":{}}`)
+	writeFile(t, filepath.Join(srcRoot, "作业数据", "音频", "a.mp3"), "audio")
+	target := filepath.Join(t.TempDir(), "作业数据")
+	s := defaultSettings()
+	s.DataDir = target
+	changed, _, err := migrateIntoCurrent(&s, filepath.Join(t.TempDir(), "应用设置.json"), "\uFEFF"+srcRoot, true)
+	if err != nil || !changed {
+		t.Fatalf("migration with BOM-prefixed folder should work: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "_学习数据.json")); err != nil {
+		t.Fatalf("data not migrated: %v", err)
+	}
+}

@@ -31,7 +31,8 @@ $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
 $dlg.Description = %s
 $dlg.SelectedPath = %s
 if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-  [System.IO.File]::WriteAllText(%s, $dlg.SelectedPath, [System.Text.Encoding]::UTF8)
+  $utf8 = [System.Text.UTF8Encoding]::new($false)
+  [System.IO.File]::WriteAllText(%s, $dlg.SelectedPath, $utf8)
 }`, psQuote(title), psQuote(initial), psQuote(outFile))
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-STA", "-Command", script)
 	cmd.Env = os.Environ()
@@ -42,5 +43,5 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
 	if err != nil {
 		return "", nil // 用户取消
 	}
-	return strings.TrimSpace(string(data)), nil
+	return cleanUserPath(string(data)), nil
 }
