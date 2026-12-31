@@ -52,7 +52,7 @@ func defaultSettings() AppSettings {
 		AutoShutdownEnabled: false,
 		AutoShutdownTime:    "22:00",
 		AutoShutdownSeconds: 60,
-		CountdownRenderer:   "gio",
+		CountdownRenderer:   "winui3",
 		DataDir:             defaultDataDir(),
 		DataRevision:        0,
 		FirstRunCompleted:   false,
@@ -76,7 +76,7 @@ func normalizeSettings(s *AppSettings) {
 		s.AutoShutdownSeconds = 600
 	}
 	if s.CountdownRenderer != "electron" {
-		s.CountdownRenderer = "gio"
+		s.CountdownRenderer = "winui3"
 	}
 	if s.DataRevision < 0 {
 		s.DataRevision = 0

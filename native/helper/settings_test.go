@@ -21,7 +21,7 @@ func TestDefaultsAndClock(t *testing.T) {
 	if !s.AutoStart || !s.SilentStart || !s.MinimizeOnClose || !s.OpenBrowser {
 		t.Fatalf("unexpected defaults: %+v", s)
 	}
-	if s.AutoShutdownEnabled || s.AutoShutdownTime != "22:00" || s.AutoShutdownSeconds != 60 || s.CountdownRenderer != "gio" {
+	if s.AutoShutdownEnabled || s.AutoShutdownTime != "22:00" || s.AutoShutdownSeconds != 60 || s.CountdownRenderer != "winui3" {
 		t.Fatalf("unexpected shutdown defaults: %+v", s)
 	}
 	s.AutoShutdownTime = "25:00"

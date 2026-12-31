@@ -2,12 +2,13 @@
 
 const {
   app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, dialog, protocol,
-  net, screen, shell
+  screen, shell
 } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
+const os = require('os');
+const yaml = require('js-yaml');
 
 const APP_DIR_NAME = '作业板';
 const DATA_DIR_NAME = '作业数据';
@@ -24,7 +25,7 @@ const DEFAULT_SETTINGS = {
   autoShutdownEnabled: false,
   autoShutdownTime: '22:00',
   autoShutdownSeconds: 60,
-  countdownRenderer: 'gio',
+  countdownRenderer: 'winui3',
   dataDir: '',
   dataRevision: 0,
   firstRunCompleted: false
@@ -102,7 +103,7 @@ function normalizeSettings(raw) {
   merged.autoShutdownTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(merged.autoShutdownTime || ''))
     ? String(merged.autoShutdownTime) : '22:00';
   merged.autoShutdownSeconds = Math.round(clamp(Number(merged.autoShutdownSeconds), 5, 600, 60));
-  merged.countdownRenderer = merged.countdownRenderer === 'electron' ? 'electron' : 'gio';
+  merged.countdownRenderer = merged.countdownRenderer === 'electron' ? 'electron' : 'winui3';
   merged.dataRevision = Math.round(Number(merged.dataRevision) || 0);
   merged.firstRunCompleted = !!merged.firstRunCompleted;
   return merged;
@@ -139,6 +140,32 @@ function readSettingsFile() {
 
 function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+// 从当前数据目录的 config.yaml（旧数据回退到 _学习数据.json 的 config）读取时钟校准秒数。
+function readCalibrationOffset() {
+  try {
+    const yamlPath = path.join(activeDataDir, 'config.yaml');
+    if (activeDataDir && fs.existsSync(yamlPath)) {
+      const text = fs.readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '');
+      if (text.trim()) {
+        const parsed = yaml.load(text);
+        const n = parsed && parsed.bell ? Number(parsed.bell.offset_seconds) : 0;
+        if (Number.isFinite(n)) return n;
+      }
+    }
+    if (activeDataDir) {
+      const global = readJsonFile(path.join(activeDataDir, '_学习数据.json'));
+      const n = global && global.config && global.config.bell ? Number(global.config.bell.offset_seconds) : 0;
+      if (Number.isFinite(n)) return n;
+    }
+  } catch (e) { /* ignore */ }
+  return 0;
+}
+
+function calibratedNow() {
+  // 正数表示页面时钟比系统快，因此校准后的现在 = 系统时间 + offset。
+  return new Date(Date.now() + readCalibrationOffset() * 1000);
 }
 
 function validDate(date) {
@@ -300,11 +327,17 @@ function watchSettings() {
 function registerIpc() {
   ipcMain.handle('hw:get-state', (_event, date) => {
     const day = validDate(date) ? date : localDateKey();
+    let configYaml = '';
+    try {
+      configYaml = fs.readFileSync(path.join(activeDataDir, 'config.yaml'), 'utf8');
+    } catch (e) { /* 首次迁移时可能还没有 config.yaml */ }
     return {
       global: readJsonFile(path.join(activeDataDir, '_学习数据.json')),
       globalBackup: readJsonFile(path.join(activeDataDir, '_学习数据.orig.json')),
       day: readJsonFile(path.join(activeDataDir, day, '作业.json')),
       dayBackup: readJsonFile(path.join(activeDataDir, day, '作业.orig.json')),
+      configYaml,
+      security: readJsonFile(path.join(activeDataDir, 'security.key')),
       date: day,
       shutdownToken: 'electron'
     };
@@ -315,9 +348,19 @@ function registerIpc() {
       if (!payload || typeof payload !== 'object') return { ok: false, error: 'invalid payload' };
       const global = payload.global;
       if (global && global !== null) {
+        // 配置与密码分别存储，不写入 _学习数据.json。
+        const cleanGlobal = { ...global };
+        delete cleanGlobal.config;
+        delete cleanGlobal.security;
         const globalPath = path.join(activeDataDir, '_学习数据.json');
-        writeJsonFile(globalPath, global);
-        try { writeJsonFile(path.join(activeDataDir, '_学习数据.orig.json'), global); } catch (e) { /* ignore */ }
+        writeJsonFile(globalPath, cleanGlobal);
+        try { writeJsonFile(path.join(activeDataDir, '_学习数据.orig.json'), cleanGlobal); } catch (e) { /* ignore */ }
+      }
+      if (typeof payload.configYaml === 'string' && payload.configYaml.trim()) {
+        fs.writeFileSync(path.join(activeDataDir, 'config.yaml'), payload.configYaml, 'utf8');
+      }
+      if (payload.security && typeof payload.security === 'object') {
+        writeJsonFile(path.join(activeDataDir, 'security.key'), payload.security);
       }
       const days = payload.days && typeof payload.days === 'object' ? payload.days : {};
       for (const [day, value] of Object.entries(days)) {
@@ -358,6 +401,12 @@ function registerIpc() {
   });
 
   ipcMain.handle('hw:open-app', (_event, appId) => openSeewoApp(appId));
+  ipcMain.handle('hw:app-icon', (_event, appId) => seewoAppIcon(appId));
+  ipcMain.handle('hw:open-external', (_event, url) => {
+    const target = String(url || '');
+    if (!/^https:\/\/github\.com\/MomoLawson\/homework-board(?:[/#?].*)?$/i.test(target)) return { ok: false, error: '不支持的链接' };
+    try { shell.openExternal(target); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('hw:open-app-settings', () => {
     openAppSettings();
     return { ok: true };
@@ -377,45 +426,52 @@ function registerIpc() {
   });
 }
 
+function resolveSeewoApp(kind) {
+  const label = kind === 'visualizer' ? '希沃视频展台' : '希沃白板';
+  const envKey = kind === 'visualizer' ? 'HW_SEEWO_VISUALIZER' : 'HW_SEEWO_BOARD';
+  const names = kind === 'visualizer'
+    ? ['seewovisualizer.exe', 'visualizer.exe', 'vshow.exe', 'seewovideoshow.exe', 'easistudio.exe', '希沃视频展台.exe']
+    : ['easynote.exe', 'easynote5.exe', 'seewoeasinote.exe', '希沃白板.exe'];
+  if (process.platform !== 'win32') {
+    return { ok: false, label, envKey, error: `仅 Windows 支持打开${label}` };
+  }
+  const custom = String(process.env[envKey] || '').trim();
+  if (custom) {
+    if (fs.existsSync(custom)) return { ok: true, label, envKey, exePath: custom };
+    return { ok: false, label, envKey, error: `环境变量 ${envKey} 指向的文件不存在` };
+  }
+  // 也支持把程序目录加入 PATH 后按常见文件名查找。
+  for (const dir of String(process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean)) {
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try { if (fs.existsSync(candidate)) return { ok: true, label, envKey, exePath: candidate }; } catch (e) { /* ignore */ }
+    }
+  }
+  const roots = ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'LOCALAPPDATA']
+    .map((key) => process.env[key]).filter(Boolean);
+  for (const root of roots) {
+    let entries = [];
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const lower = entry.name.toLowerCase();
+      if (!lower.includes('seewo') && !entry.name.includes('希沃')) continue;
+      const exePath = findExecutable(path.join(root, entry.name), names, 0);
+      if (exePath) return { ok: true, label, envKey, exePath };
+    }
+  }
+  return { ok: false, label, envKey, error: `没有找到${label}（可设置环境变量 ${envKey} 指定 exe 路径）` };
+}
+
 function openSeewoApp(kind) {
   return new Promise((resolve) => {
-    const label = kind === 'visualizer' ? '希沃视频展台' : '希沃白板';
-    const envKey = kind === 'visualizer' ? 'HW_SEEWO_VISUALIZER' : 'HW_SEEWO_BOARD';
-    const names = kind === 'visualizer'
-      ? ['seewovisualizer.exe', 'visualizer.exe', 'vshow.exe', 'seewovideoshow.exe', 'easistudio.exe', '希沃视频展台.exe']
-      : ['easynote.exe', 'easynote5.exe', 'seewoeasinote.exe', '希沃白板.exe'];
-    if (process.platform !== 'win32') {
-      resolve({ ok: false, error: `仅 Windows 支持打开${label}` });
-      return;
-    }
-    let exePath = '';
-    const custom = String(process.env[envKey] || '').trim();
-    if (custom) {
-      if (fs.existsSync(custom)) exePath = custom;
-      else { resolve({ ok: false, error: `环境变量 ${envKey} 指向的文件不存在` }); return; }
-    }
-    if (!exePath) {
-      const roots = ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'LOCALAPPDATA']
-        .map((key) => process.env[key]).filter(Boolean);
-      for (const root of roots) {
-        let entries = [];
-        try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (e) { continue; }
-        for (const entry of entries) {
-          if (!entry.isDirectory()) continue;
-          const lower = entry.name.toLowerCase();
-          if (!lower.includes('seewo') && !entry.name.includes('希沃')) continue;
-          exePath = findExecutable(path.join(root, entry.name), names, 0);
-          if (exePath) break;
-        }
-        if (exePath) break;
-      }
-    }
-    if (!exePath) {
-      resolve({ ok: false, error: `没有找到${label}（可设置环境变量 ${envKey} 指定 exe 路径）` });
+    const info = resolveSeewoApp(kind);
+    if (!info.ok) {
+      resolve({ ok: false, error: info.error });
       return;
     }
     try {
-      const child = spawn(exePath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+      const child = spawn(info.exePath, [], { detached: true, stdio: 'ignore', windowsHide: false });
       child.on('error', (e) => resolve({ ok: false, error: '启动失败：' + e.message }));
       child.on('spawn', () => resolve({ ok: true }));
       child.unref();
@@ -423,6 +479,20 @@ function openSeewoApp(kind) {
       resolve({ ok: false, error: '启动失败：' + (e.message || e) });
     }
   });
+}
+
+async function seewoAppIcon(kind) {
+  const info = resolveSeewoApp(kind);
+  if (!info.ok) return { ok: false, error: info.error };
+  try {
+    const image = await app.getFileIcon(info.exePath, { size: 'large' });
+    if (!image || image.isEmpty()) return { ok: false, error: '该程序没有可读取的图标' };
+    const png = image.toPNG();
+    if (!png || !png.length) return { ok: false, error: '该程序没有可读取的图标' };
+    return { ok: true, dataUrl: 'data:image/png;base64,' + png.toString('base64') };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : '读取图标失败' };
+  }
 }
 
 function findExecutable(dir, names, depth) {
@@ -510,6 +580,10 @@ function createBoardWindow() {
 function showBoard() {
   const win = createBoardWindow();
   if (win.isMinimized()) win.restore();
+  // 打开时自动最大化，但不进入全屏。
+  if (!win.isVisible() && !win.isFullScreen()) {
+    try { win.maximize(); } catch (e) { /* ignore */ }
+  }
   win.show();
   win.focus();
 }
@@ -563,7 +637,7 @@ function cleanupOnQuit() {
   if (autoCountdown) {
     const wasActual = !autoCountdown.preview;
     if (wasActual) {
-      autoShutdownState.canceledDate = localDateKey();
+      autoShutdownState.canceledDate = localDateKey(calibratedNow());
       writeShutdownState();
     }
     endCountdownResources(autoCountdown);
@@ -577,7 +651,7 @@ function cleanupOnQuit() {
 }
 
 function countdownRenderer() {
-  return settings.countdownRenderer === 'electron' ? 'electron' : 'gio';
+  return settings.countdownRenderer === 'electron' ? 'electron' : 'winui3';
 }
 
 function shouldShowBoardAtStartup() {
@@ -591,6 +665,13 @@ function endCountdownResources(state) {
   if (!state) return;
   if (state.timer) clearTimeout(state.timer);
   state.timer = null;
+  if (state.readyTimer) clearInterval(state.readyTimer);
+  state.readyTimer = null;
+  if (state.readyFile) { try { fs.unlinkSync(state.readyFile); } catch (e) { /* ignore */ } state.readyFile = ''; }
+  if (state.boardWasAlwaysOnTop !== undefined && boardWindow && !boardWindow.isDestroyed()) {
+    try { boardWindow.setAlwaysOnTop(!!state.boardWasAlwaysOnTop); } catch (e) { /* ignore */ }
+    state.boardWasAlwaysOnTop = undefined;
+  }
   if (state.window && !state.window.isDestroyed()) {
     try { state.window.close(); } catch (e) { /* ignore */ }
   }
@@ -607,7 +688,7 @@ function cancelAutoCountdown(silent = false, source = '') {
   const actual = !state.preview;
   autoCountdown = null;
   if (actual) {
-    autoShutdownState.canceledDate = localDateKey();
+    autoShutdownState.canceledDate = localDateKey(calibratedNow());
     writeShutdownState();
   }
   endCountdownResources(state);
@@ -622,6 +703,13 @@ function finishCountdown() {
   autoCountdown = null;
   if (state.timer) clearTimeout(state.timer);
   state.timer = null;
+  if (state.readyTimer) clearInterval(state.readyTimer);
+  state.readyTimer = null;
+  if (state.readyFile) { try { fs.unlinkSync(state.readyFile); } catch (e) { /* ignore */ } state.readyFile = ''; }
+  if (state.boardWasAlwaysOnTop !== undefined && boardWindow && !boardWindow.isDestroyed()) {
+    try { boardWindow.setAlwaysOnTop(!!state.boardWasAlwaysOnTop); } catch (e) { /* ignore */ }
+    state.boardWasAlwaysOnTop = undefined;
+  }
   if (state.window && !state.window.isDestroyed()) {
     try { state.window.close(); } catch (e) { /* ignore */ }
   }
@@ -641,48 +729,19 @@ function finishCountdown() {
   }
 }
 
-function startCountdown(mode, preview) {
-  if (process.env.HW_DEBUG) console.log('[hw] startCountdown', mode, preview, 'busy=', !!autoCountdown);
-  if (autoCountdown) return false;
-  const seconds = Math.round(clamp(settings.autoShutdownSeconds, 5, 600, 60));
-  const state = {
-    mode, preview: !!preview, seconds, endAt: Date.now() + seconds * 1000,
-    timer: null, helper: null, window: null
-  };
-  autoCountdown = state;
-  if (mode === 'board') {
-    if (!boardWindow || boardWindow.isDestroyed()) {
-      autoCountdown = null;
-      return false;
-    }
-    sendToBoard('hw:auto-shutdown', { seconds, preview: !!preview });
-  } else if (mode === 'gio') {
-    const args = ['--countdown', String(seconds), '--settings', settingsPath];
-    if (preview) args.push('--preview');
-    const helper = runHelper(args, {
-      track: true,
-      silent: true,
-      onExit: (_child, code) => {
-        if (!autoCountdown || autoCountdown.helper !== helper) return;
-        const remaining = autoCountdown.endAt - Date.now();
-        // 2 是辅助工具返回的“用户取消/关闭窗口”，任何时刻都必须取消。
-        if (code === 2) { cancelAutoCountdown(false, 'gio'); return; }
-        // 0 表示辅助工具倒计时结束；如果明显早于主进程计时，按取消处理。
-        if (code !== 0 || remaining > 1800) cancelAutoCountdown(false, 'gio');
-      }
-    });
-    if (!helper) {
-      autoCountdown = null;
-      return false;
-    }
-    state.helper = helper;
-  } else {
-    const primary = screen.getPrimaryDisplay();
-    if (process.env.HW_DEBUG) console.log('[hw] creating electron countdown', primary.bounds);
-    const win = new BrowserWindow({
-      ...primary.bounds,
+function launchElectronCountdown(state, seconds) {
+  const primary = screen.getPrimaryDisplay();
+  if (process.env.HW_DEBUG) console.log('[hw] creating electron countdown', primary.bounds, seconds);
+  let win;
+  try {
+    win = new BrowserWindow({
+      x: primary.bounds.x,
+      y: primary.bounds.y,
+      width: primary.bounds.width,
+      height: primary.bounds.height,
       frame: false,
-      fullscreen: true,
+      fullscreen: false,
+      fullscreenable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
       resizable: false,
@@ -701,22 +760,195 @@ function startCountdown(mode, preview) {
         sandbox: false
       }
     });
-    state.window = win;
-    win.once('ready-to-show', () => {
-      if (!win.isDestroyed()) {
-        try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (e) { /* ignore */ }
-        win.show();
-        win.focus();
+  } catch (e) {
+    return false;
+  }
+  state.window = win;
+  win.setMenuBarVisibility(false);
+  try { win.setBounds(primary.bounds); } catch (e) { /* ignore */ }
+  const showWin = () => {
+    if (win.isDestroyed()) return;
+    try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (e) { /* ignore */ }
+    try { win.setBounds(primary.bounds); } catch (e) { /* ignore */ }
+    win.show();
+    win.focus();
+  };
+  win.once('ready-to-show', showWin);
+  setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) showWin(); }, 1200);
+  win.on('closed', () => {
+    if (autoCountdown && autoCountdown.window === win) {
+      cancelAutoCountdown(false, 'window-closed');
+    }
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'countdown.html'), {
+    query: { seconds: String(seconds), preview: state.preview ? '1' : '0' }
+  }).catch(() => {});
+  return true;
+}
+
+function fallbackToElectronCountdown(state, reason) {
+  if (!state || autoCountdown !== state) return;
+  if (process.env.HW_DEBUG) console.log('[hw] countdown fallback to electron', reason);
+  if (state.readyTimer) clearInterval(state.readyTimer);
+  state.readyTimer = null;
+  if (state.readyFile) { try { fs.unlinkSync(state.readyFile); } catch (e) { /* ignore */ } state.readyFile = ''; }
+  if (state.helper && !state.helper.killed) {
+    const old = state.helper;
+    state.helper = null;
+    try { old.kill(); } catch (e) { /* ignore */ }
+  }
+  const remaining = Math.max(1, Math.ceil((state.endAt - Date.now()) / 1000));
+  state.mode = 'electron';
+  if (!launchElectronCountdown(state, remaining)) {
+    // 连 Electron 窗口都创建失败时不要让流程悬空。
+    cancelAutoCountdown(false, 'fallback-failed');
+  }
+}
+
+function winui3ScriptPath() {
+  const packaged = path.join(process.resourcesPath, 'helper', 'countdown-winui3.ps1');
+  if (app.isPackaged && fs.existsSync(packaged)) return packaged;
+  return path.join(__dirname, '..', 'native', 'helper', 'countdown-winui3.ps1');
+}
+
+function launchWinUINativeCountdown(state, seconds, preview) {
+  if (process.platform !== 'win32') {
+    fallbackToElectronCountdown(state, 'winui3-only-windows');
+    return;
+  }
+  const scriptPath = winui3ScriptPath();
+  if (!fs.existsSync(scriptPath)) {
+    fallbackToElectronCountdown(state, 'winui3-script-missing');
+    return;
+  }
+  const readyFile = path.join(os.tmpdir(), `hw-countdown-${process.pid}-${Date.now()}.ready`);
+  try { fs.unlinkSync(readyFile); } catch (e) { /* ignore */ }
+  const args = [
+    '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+    '-File', scriptPath,
+    '-Seconds', String(seconds),
+    '-ReadyFile', readyFile
+  ];
+  if (preview) args.push('-Preview');
+  let child;
+  try {
+    child = spawn('powershell.exe', args, { windowsHide: true, stdio: 'ignore' });
+  } catch (e) {
+    fallbackToElectronCountdown(state, 'winui3-spawn-failed');
+    return;
+  }
+  state.helper = child;
+  state.readyFile = readyFile;
+  child.on('error', () => {
+    if (!autoCountdown || autoCountdown !== state || state.helper !== child) return;
+    fallbackToElectronCountdown(state, 'winui3-error');
+  });
+  child.on('exit', (code) => {
+    if (!autoCountdown || autoCountdown !== state || state.helper !== child) return;
+    state.helper = null;
+    const remaining = state.endAt - Date.now();
+    if (code === 2) { cancelAutoCountdown(false, 'winui3'); return; }
+    if (code === 0 && remaining <= 1800) { finishCountdown(); return; }
+    fallbackToElectronCountdown(state, 'winui3-exit-' + code);
+  });
+  let ticks = 0;
+  state.readyTimer = setInterval(() => {
+    if (autoCountdown !== state) {
+      clearInterval(state.readyTimer);
+      state.readyTimer = null;
+      return;
+    }
+    ticks += 1;
+    if (fs.existsSync(readyFile)) {
+      clearInterval(state.readyTimer);
+      state.readyTimer = null;
+      try { fs.unlinkSync(readyFile); } catch (e) { /* ignore */ }
+      state.readyFile = '';
+      return;
+    }
+    if (ticks >= 25) {
+      clearInterval(state.readyTimer);
+      state.readyTimer = null;
+      fallbackToElectronCountdown(state, 'winui3-not-ready');
+    }
+  }, 200);
+}
+
+function startCountdown(mode, preview) {
+  if (process.env.HW_DEBUG) console.log('[hw] startCountdown', mode, preview, 'busy=', !!autoCountdown);
+  if (autoCountdown) return false;
+  const seconds = Math.round(clamp(settings.autoShutdownSeconds, 5, 600, 60));
+  const state = {
+    mode, preview: !!preview, seconds, endAt: Date.now() + seconds * 1000,
+    timer: null, helper: null, window: null, readyTimer: null, readyFile: ''
+  };
+  autoCountdown = state;
+  if (mode === 'board') {
+    if (!boardWindow || boardWindow.isDestroyed()) {
+      autoCountdown = null;
+      return false;
+    }
+    state.boardWasAlwaysOnTop = boardWindow.isAlwaysOnTop();
+    try {
+      if (boardWindow.isMinimized()) boardWindow.restore();
+      if (!boardWindow.isVisible()) boardWindow.maximize();
+      boardWindow.setAlwaysOnTop(true, 'screen-saver');
+      boardWindow.show();
+      boardWindow.focus();
+    } catch (e) { /* ignore */ }
+    sendToBoard('hw:auto-shutdown', { seconds, preview: !!preview });
+  } else if (mode === 'winui3') {
+    launchWinUINativeCountdown(state, seconds, !!preview);
+  } else if (mode === 'gio') {
+    const args = ['--countdown', String(seconds), '--settings', settingsPath];
+    if (preview) args.push('--preview');
+    const readyFile = path.join(os.tmpdir(), `hw-countdown-${process.pid}-${Date.now()}.ready`);
+    try { fs.unlinkSync(readyFile); } catch (e) { /* ignore */ }
+    args.push('--ready-file', readyFile);
+    const helper = runHelper(args, {
+      track: true,
+      silent: true,
+      onExit: (_child, code) => {
+        if (!autoCountdown || autoCountdown !== state || state.helper !== helper) return;
+        state.helper = null;
+        const remaining = state.endAt - Date.now();
+        // 2 是辅助工具返回的“用户取消/关闭窗口”，任何时刻都必须取消。
+        if (code === 2) { cancelAutoCountdown(false, 'gio'); return; }
+        // 0 表示辅助工具倒计时结束。
+        if (code === 0 && remaining <= 1800) { finishCountdown(); return; }
+        // 启动失败、异常退出或未就绪：自动回退到 Electron 倒计时，保证预览可见。
+        fallbackToElectronCountdown(state, 'gio-exit-' + code);
       }
     });
-    win.on('closed', () => {
-      if (autoCountdown && autoCountdown.window === win) {
-        cancelAutoCountdown(false, 'window-closed');
-      }
-    });
-    win.loadFile(path.join(__dirname, 'renderer', 'countdown.html'), {
-      query: { seconds: String(seconds), preview: preview ? '1' : '0' }
-    }).catch(() => {});
+    if (!helper) {
+      fallbackToElectronCountdown(state, 'helper-missing');
+    } else {
+      state.helper = helper;
+      state.readyFile = readyFile;
+      let ticks = 0;
+      state.readyTimer = setInterval(() => {
+        if (autoCountdown !== state) {
+          clearInterval(state.readyTimer);
+          state.readyTimer = null;
+          return;
+        }
+        ticks += 1;
+        if (fs.existsSync(readyFile)) {
+          clearInterval(state.readyTimer);
+          state.readyTimer = null;
+          try { fs.unlinkSync(readyFile); } catch (e) { /* ignore */ }
+          state.readyFile = '';
+          return;
+        }
+        if (ticks >= 25) {
+          clearInterval(state.readyTimer);
+          state.readyTimer = null;
+          fallbackToElectronCountdown(state, 'gio-not-ready');
+        }
+      }, 200);
+    }
+  } else {
+    launchElectronCountdown(state, seconds);
   }
   state.timer = setTimeout(finishCountdown, seconds * 1000);
   return true;
@@ -727,7 +959,7 @@ function parsePreviewArg(argv) {
     const text = String(arg || '');
     if (text.startsWith('--preview-countdown=')) {
       const value = text.slice('--preview-countdown='.length);
-      if (value === 'board' || value === 'electron' || value === 'gio') return value;
+      if (value === 'board' || value === 'electron' || value === 'gio' || value === 'winui3') return value;
     }
   }
   return '';
@@ -749,7 +981,7 @@ function beginAutoShutdownIfDue() {
   if (!settings.autoShutdownEnabled || autoCountdown) return;
   const match = /^(\d{2}):(\d{2})$/.exec(settings.autoShutdownTime);
   if (!match) return;
-  const now = new Date();
+  const now = calibratedNow();
   const scheduled = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(match[1]), Number(match[2]), 0, 0);
   const nowMs = now.getTime();
   if (scheduled.getTime() < appStartedAt - 5000) return; // 应用当时未运行，不补执行
@@ -818,7 +1050,7 @@ app.whenReady().then(async () => {
   activeDataRevision = settings.dataRevision;
   fs.mkdirSync(activeDataDir, { recursive: true });
   autoShutdownState = readShutdownState();
-  appStartedAt = Date.now();
+  appStartedAt = Date.now() + readCalibrationOffset() * 1000;
 
   registerIpc();
 
@@ -829,7 +1061,45 @@ app.whenReady().then(async () => {
       if (!name) return new Response('Not found', { status: 404 });
       const target = path.join(audioDirectory(), name);
       if (!fs.existsSync(target)) return new Response('Not found', { status: 404 });
-      return net.fetch(pathToFileURL(target).toString());
+      const stat = fs.statSync(target);
+      if (!stat.isFile()) return new Response('Not found', { status: 404 });
+      const ext = path.extname(target).toLowerCase();
+      const mime = ext === '.mp3' ? 'audio/mpeg'
+        : ext === '.wav' ? 'audio/wav'
+          : ext === '.m4a' ? 'audio/mp4'
+            : ext === '.aac' ? 'audio/aac'
+              : ext === '.ogg' ? 'audio/ogg'
+                : ext === '.flac' ? 'audio/flac'
+                  : ext === '.webm' ? 'audio/webm'
+                    : 'application/octet-stream';
+      const total = stat.size;
+      let start = 0;
+      let end = total - 1;
+      const range = request.headers.get('range');
+      const match = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (match && (match[1] || match[2])) {
+        if (match[1]) {
+          start = Number(match[1]);
+          end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+        } else {
+          const suffix = Number(match[2]);
+          start = Math.max(0, total - suffix);
+        }
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+      }
+      const length = end - start + 1;
+      const data = fs.readFileSync(target);
+      const body = data.subarray(start, end + 1);
+      const headers = {
+        'Content-Type': mime,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(length),
+        'Content-Range': `bytes ${start}-${end}/${total}`
+      };
+      const isPartial = !!match && (match[1] || match[2]);
+      return new Response(request.method === 'HEAD' ? null : body, { status: isPartial ? 206 : 200, headers });
     } catch (e) {
       return new Response('Not found', { status: 404 });
     }
@@ -848,6 +1118,7 @@ app.whenReady().then(async () => {
     activeDataDir = resolveDataDir(settings.dataDir);
     activeDataRevision = settings.dataRevision;
     fs.mkdirSync(activeDataDir, { recursive: true });
+    appStartedAt = Date.now() + readCalibrationOffset() * 1000;
     applyAutoStart();
     createBoardWindow();
     if (shouldShowBoardAtStartup()) showBoard();

@@ -16,20 +16,43 @@ const PALETTE = ['#E8A66B','#6FB4E8','#A79BF2','#62D3B0','#F2C14E','#8FD16A','#E
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const HW_BRIDGE = (typeof window !== 'undefined' && window.homeworkBridge && window.homeworkBridge.isElectron) ? window.homeworkBridge : null;
+const APP_VERSION = '5.0.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+const LUCIDE = window.HW_ICONS || {};
 const ICONS = {
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-  down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>',
-  edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
-  trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-1 0v14H7V6"/><path d="M10 11v5M14 11v5"/></svg>',
-  check: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
-  close: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
-  mic: '<svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg>'
+  plus: LUCIDE.plus || '',
+  up: LUCIDE['arrow-up'] || '',
+  down: LUCIDE['arrow-down'] || '',
+  edit: LUCIDE.pencil || '',
+  trash: LUCIDE['trash-2'] || '',
+  archive: LUCIDE.archive || '',
+  check: LUCIDE.check || '',
+  close: LUCIDE.x || '',
+  mic: LUCIDE.mic || '',
+  play: LUCIDE.play || '',
+  pause: LUCIDE.pause || '',
+  stop: LUCIDE.square || '',
+  more: LUCIDE['more-horizontal'] || '',
+  rotate: LUCIDE['rotate-ccw'] || '',
+  settings: LUCIDE.settings || '',
+  info: LUCIDE.info || '',
+  link: LUCIDE.link || '',
+  contrast: LUCIDE.contrast || '',
+  headphones: LUCIDE.headphones || ''
 };
+
+function hydrateIcons(root = document) {
+  $$('[data-icon]', root).forEach(el => {
+    if (el.getAttribute('data-icon-done')) return;
+    const svg = LUCIDE[el.getAttribute('data-icon')] || ICONS[el.getAttribute('data-icon')] || '';
+    if (!svg) return;
+    el.innerHTML = svg;
+    el.setAttribute('data-icon-done', '1');
+  });
+}
 
 /* ---------------- 工具 ---------------- */
 const pad2 = n => String(n).padStart(2, '0');
@@ -130,212 +153,39 @@ function download(filename, content, mime) {
 }
 
 /* ============================================================
- * 极简 YAML 解析 / 序列化（只覆盖本文件配置所需语法）
+ * YAML / JSON：使用成熟库（js-yaml + 原生 JSON.parse）
  * ============================================================ */
-function stripYamlComment(line) {
-  let quote = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quote) {
-      if (c === '\\' && quote === '"') { i++; continue; }
-      if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") {
-      quote = c;
-    } else if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
-      return line.slice(0, i);
-    }
-  }
-  return line;
-}
-
-function splitFlow(str) {
-  const out = [];
-  let cur = '';
-  let quote = null;
-  let depth = 0;
-  for (let i = 0; i < str.length; i++) {
-    const c = str[i];
-    if (quote) {
-      cur += c;
-      if (c === '\\' && quote === '"') {
-        if (i + 1 < str.length) cur += str[++i];
-        continue;
-      }
-      if (c === quote) quote = null;
-      continue;
-    }
-    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
-    if (c === '[' || c === '{') { depth++; cur += c; continue; }
-    if (c === ']' || c === '}') { depth--; cur += c; continue; }
-    if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
-    cur += c;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-function parseScalar(value) {
-  const v = String(value).trim();
-  if (v === '') return null;
-  if ((v[0] === '"' && v[v.length - 1] === '"') || (v[0] === "'" && v[v.length - 1] === "'")) {
-    const inner = v.slice(1, -1);
-    if (v[0] === '"') {
-      return inner.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
-    }
-    return inner.replace(/''/g, "'");
-  }
-  if (v[0] === '[' && v[v.length - 1] === ']') {
-    const inner = v.slice(1, -1).trim();
-    return inner ? splitFlow(inner).map(parseScalar) : [];
-  }
-  if (v === 'true' || v === 'True') return true;
-  if (v === 'false' || v === 'False') return false;
-  if (v === 'null' || v === 'Null' || v === '~') return null;
-  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)) return Number(v);
-  return v;
-}
-
-function findKeyColon(text) {
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === '\\' && quote === '"') { i++; continue; }
-      if (c === quote) quote = null;
-      continue;
-    }
-    if (c === '"' || c === "'") { quote = c; continue; }
-    if (c === ':' && (i + 1 >= text.length || text[i + 1] === ' ')) return i;
-  }
-  return -1;
-}
-
 function parseYaml(text) {
-  const raw = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
-  const lines = [];
-  for (const row of raw) {
-    if (!row.trim() || /^\s*#/.test(row)) continue;
-    const cleaned = stripYamlComment(row).replace(/\s+$/, '');
-    if (!cleaned.trim()) continue;
-    const indent = cleaned.match(/^ */)[0].length;
-    lines.push({ indent, text: cleaned.slice(indent) });
+  const raw = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+  if (!raw.trim()) return {};
+  if (!window.jsyaml || typeof window.jsyaml.load !== 'function') {
+    throw new Error('YAML 解析库未加载，请重新生成 作业板.html');
   }
-  let i = 0;
-
-  function parseNode(indent) {
-    if (i >= lines.length) return null;
-    const t = lines[i].text;
-    if (t === '-' || t.startsWith('- ')) return parseList(indent);
-    return parseMap(indent);
+  const data = window.jsyaml.load(raw);
+  if (data == null) return {};
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('config.yaml 顶层必须是键值对象');
   }
-
-  function parseMap(indent) {
-    const obj = {};
-    while (i < lines.length) {
-      const ln = lines[i];
-      if (ln.indent < indent) break;
-      if (ln.indent > indent) { i++; continue; }
-      if (ln.text === '-' || ln.text.startsWith('- ')) break;
-      const ci = findKeyColon(ln.text);
-      if (ci < 0) { i++; continue; }
-      const key = String(parseScalar(ln.text.slice(0, ci)) ?? '').trim();
-      const rest = ln.text.slice(ci + 1).trim();
-      const keyIndent = ln.indent;
-      i++;
-      if (!key) continue;
-      if (rest !== '') {
-        obj[key] = parseScalar(rest);
-      } else if (i < lines.length && lines[i].indent > keyIndent) {
-        obj[key] = parseNode(lines[i].indent);
-      } else {
-        obj[key] = null;
-      }
-    }
-    return obj;
-  }
-
-  function parseList(indent) {
-    const arr = [];
-    while (i < lines.length) {
-      const ln = lines[i];
-      if (ln.indent !== indent || !(ln.text === '-' || ln.text.startsWith('- '))) break;
-      const rest = ln.text === '-' ? '' : ln.text.slice(2).trim();
-      i++;
-      if (rest === '') {
-        if (i < lines.length && lines[i].indent > indent) arr.push(parseNode(lines[i].indent));
-        else arr.push(null);
-        continue;
-      }
-      const ci = findKeyColon(rest);
-      if (ci >= 0) {
-        const key = String(parseScalar(rest.slice(0, ci)) ?? '').trim();
-        const val = rest.slice(ci + 1).trim();
-        const obj = {};
-        if (val !== '') {
-          obj[key] = parseScalar(val);
-        } else if (i < lines.length && lines[i].indent > indent) {
-          obj[key] = parseNode(lines[i].indent);
-        } else {
-          obj[key] = null;
-        }
-        if (i < lines.length && lines[i].indent > indent) {
-          Object.assign(obj, parseMap(lines[i].indent));
-        }
-        arr.push(obj);
-      } else {
-        arr.push(parseScalar(rest));
-      }
-    }
-    return arr;
-  }
-
-  if (!lines.length) return {};
-  return parseNode(lines[0].indent);
+  return data;
 }
 
-function yamlQuote(str) {
-  return '"' + String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+function toYaml(value) {
+  if (!window.jsyaml || typeof window.jsyaml.dump !== 'function') {
+    throw new Error('YAML 序列化库未加载，请重新生成 作业板.html');
+  }
+  return window.jsyaml.dump(value, { lineWidth: -1, noRefs: true }).replace(/\n$/, '');
 }
 
-function yamlScalar(value) {
-  if (value == null) return 'null';
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return yamlQuote(value);
-}
-
-function toYaml(value, indent = 0) {
-  const pad = ' '.repeat(indent);
-  const lines = [];
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      if (isObj(item)) {
-        const entries = Object.entries(item);
-        if (!entries.length) { lines.push(pad + '- {}'); continue; }
-        entries.forEach(([key, val], idx) => {
-          const prefix = idx === 0 ? pad + '- ' + key + ':' : pad + '  ' + key + ':';
-          if (isObj(val) || Array.isArray(val)) {
-            lines.push(prefix);
-            lines.push(toYaml(val, indent + 4));
-          } else {
-            lines.push(prefix + ' ' + yamlScalar(val));
-          }
-        });
-      } else {
-        lines.push(pad + '- ' + yamlScalar(item));
-      }
-    }
-    return lines.join('\n');
-  }
-  for (const [key, val] of Object.entries(value)) {
-    if (isObj(val) || Array.isArray(val)) {
-      lines.push(pad + key + ':');
-      lines.push(toYaml(val, indent + 2));
-    } else {
-      lines.push(pad + key + ': ' + yamlScalar(val));
-    }
-  }
-  return lines.join('\n');
+function configYamlText() {
+  const header = [
+    '# ============================================================',
+    '#  晚自习作业板 · 数据目录配置',
+    '#  本文件由作业板自动保存，也可手动修改后重启或在「设置 → 配置与数据」导入。',
+    '#  密码哈希保存在同目录的 security.key，不写入本文件或 _学习数据.json。',
+    '# ============================================================',
+    ''
+  ].join('\n');
+  return header + toYaml(config) + '\n';
 }
 
 /* ============================================================
@@ -370,6 +220,7 @@ const BASE_CONFIG = {
     empty_button: '布置第一项作业',
     summary_default: '按收交时间排序',
     summary_pending: '项待收',
+    summary_no_due: '项不收',
     summary_done: '项已收',
     collected: 'COLLECTED · 已收',
     done_all: '全部完成',
@@ -420,6 +271,7 @@ const BASE_CONFIG = {
   },
   notices: {
     default_seconds: 10,
+    font_size: 15,
     reminders: [],
     answers: []
   },
@@ -650,22 +502,43 @@ function securityStatusText() {
   return '密码保护已启用';
 }
 
+const BLACKLIST_STRIP_RE = /[\s\u3000\u00a0\u200b-\u200d\u2060\ufeff]/g;
+const BLACKLIST_CHAR_RE = /[\s\u3000\u00a0\u200b-\u200d\u2060\ufeff]/;
+
+function compactBlacklistText(text) {
+  const chars = [];
+  const map = [];
+  const raw = String(text || '').toLowerCase();
+  for (let i = 0; i < raw.length; i++) {
+    if (BLACKLIST_CHAR_RE.test(raw[i])) continue;
+    chars.push(raw[i]);
+    map.push(i);
+  }
+  return { text: chars.join(''), map };
+}
+
+function compactBlacklistWord(word) {
+  return String(word || '').toLowerCase().replace(BLACKLIST_STRIP_RE, '');
+}
+
 function blacklistedWords(text) {
   if (!config || !config.blacklist || !config.blacklist.enabled) return [];
-  const value = String(text || '').toLowerCase();
-  const excludes = (config.blacklist.exclude || [])
-    .map(word => String(word || '').toLowerCase()).filter(Boolean);
+  const { text: value, map } = compactBlacklistText(text);
+  if (!value) return [];
+  // 排除词同样忽略空格/零宽字符，并在压缩后的字符串上做遮罩。
   const masked = new Array(value.length).fill(false);
-  for (const phrase of excludes) {
-    let at = value.indexOf(phrase);
+  for (const phrase of config.blacklist.exclude || []) {
+    const target = compactBlacklistWord(phrase);
+    if (!target) continue;
+    let at = value.indexOf(target);
     while (at >= 0) {
-      for (let i = at; i < at + phrase.length; i++) masked[i] = true;
-      at = value.indexOf(phrase, at + 1);
+      for (let i = at; i < at + target.length; i++) masked[i] = true;
+      at = value.indexOf(target, at + 1);
     }
   }
   return config.blacklist.words.filter(word => {
-    if (!word) return false;
-    const target = String(word).toLowerCase();
+    const target = compactBlacklistWord(word);
+    if (!target) return false;
     let at = value.indexOf(target);
     while (at >= 0) {
       let covered = false;
@@ -956,6 +829,7 @@ function normalizeConfig(raw, base = BASE_CONFIG) {
   });
   const notices = {
     default_seconds: Math.round(clampNum(noticesRaw.default_seconds, 3, 300, baseNotices.default_seconds || 10)),
+    font_size: Math.round(clampNum(noticesRaw.font_size, 11, 40, baseNotices.font_size || 15)),
     reminders,
     answers
   };
@@ -978,7 +852,7 @@ let prefs = {
   subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
   experimentalGlass: false, experimentalShutdown: false,
   experimentalMoreAnimations: false, experimentalReduceAnimations: false,
-  experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+  experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false, experimentalHighContrast: false
 };
 let today = todayKey();
 let customVoice = null;
@@ -1081,6 +955,8 @@ let listenRaf = null;
 let listenSeeking = false;
 let listenSeekHoldUntil = 0;
 let previewAudio = null;
+let previewAudioRow = -1;
+let previewRequestId = 0;
 let spectrumSmoothed = new Float32Array(0);
 
 /* ============================================================
@@ -1160,7 +1036,7 @@ function renderItem(item, index, count, allowDone = true) {
     <span class="hw-subject">${esc(item.subject)}</span>
     <span class="hw-text" title="${esc(item.content)}">${esc(item.content)}</span>
     ${item.audio && subjectAudio(item.subject) ? `<button class="hw-audio" data-act="audio" title="${esc(item.audio.autoPlay ? item.audio.autoPlay + ' 自动播放' : '播放听力')}">
-      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      ${ICONS.play}
       <span>${item.audio.autoPlay ? esc(item.audio.autoPlay) + ' 自动' : '听力'}</span>
     </button>` : ''}
     ${allowDone ? `<button class="hw-done" data-act="done" title="${esc(config.ui.mark_done)}">${ICONS.check}<span>${esc(config.ui.mark_done)}</span></button>` : ''}
@@ -1168,7 +1044,7 @@ function renderItem(item, index, count, allowDone = true) {
       <button class="hw-act" data-act="up" aria-label="上移" title="上移" ${index === 0 ? 'disabled' : ''}>${ICONS.up}</button>
       <button class="hw-act" data-act="down" aria-label="下移" title="下移" ${index === count - 1 ? 'disabled' : ''}>${ICONS.down}</button>
       <button class="hw-act" data-act="edit" aria-label="修改" title="修改">${ICONS.edit}</button>
-      <button class="hw-act" data-act="del" aria-label="归档" title="归档">${ICONS.trash}</button>
+      <button class="hw-act" data-act="del" aria-label="归档" title="归档">${ICONS.archive}</button>
     </div>
   </div>`;
 }
@@ -1296,14 +1172,14 @@ function renderSpecialItem(item) {
     : `<button class="hw-done" data-act="done" title="${esc(config.ui.mark_done)}">${ICONS.check}<span>${esc(config.ui.mark_done)}</span></button>`);
   const actions = item.kind === 'WE' ? '' : `<div class="hw-actions">
       <button class="hw-act" data-act="edit" aria-label="修改">${ICONS.edit}</button>
-      <button class="hw-act" data-act="del" aria-label="归档">${ICONS.trash}</button>
+      <button class="hw-act" data-act="del" aria-label="归档">${ICONS.archive}</button>
     </div>`;
   return `<div class="hw special-item ${item.done ? 'is-done' : ''}" data-id="${esc(item.id)}" style="--c:${color}">
     <span class="hw-subject">${esc(item.subject)}</span>
     <span class="hw-text" title="${esc(item.content)}">${esc(item.content)}</span>
     ${time ? `<span class="special-time">${esc(time)}</span>` : ''}
     ${item.audio && subjectAudio(item.subject) ? `<button class="hw-audio" data-act="audio" title="播放听力">
-      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>听力</span>
+      ${ICONS.play}<span>听力</span>
     </button>` : ''}
     ${doneButton}
     ${actions}
@@ -1358,7 +1234,7 @@ function renderBsPreview(items) {
       <span class="special-time">${esc(time)}</span>
       <div class="hw-actions">
         <button class="hw-act" data-act="edit" aria-label="修改">${ICONS.edit}</button>
-        <button class="hw-act" data-act="del" aria-label="归档">${ICONS.trash}</button>
+        <button class="hw-act" data-act="del" aria-label="归档">${ICONS.archive}</button>
       </div>
     </div>`;
   }).join('');
@@ -1519,11 +1395,13 @@ function renderBoard() {
   const groupsEl0 = $('#groups');
   if (prefs.subjectView) {
     const total = list.length;
-    const pending = list.filter(item => !item.done).length;
+    const pendingItems = list.filter(item => !item.done && !!dueInfo(item));
+    const freeCount = list.filter(item => !item.done && !dueInfo(item)).length;
     groupsEl0.classList.toggle('is-empty', !total);
     groupsEl0.innerHTML = (allDone ? allDoneBanner() : '') + renderSubjectView(list);
     if (prefs.experimentalDynamicFont) requestAnimationFrame(applySubjectDynamicFont);
-    $('#boardSummary').innerHTML = `<b>${total}</b> 项作业 · 按学科分类 · <b>${pending}</b> ${esc(config.ui.summary_pending)}`;
+    const noDueText = freeCount ? ` · <b>${freeCount}</b> ${esc(config.ui.summary_no_due)}` : '';
+    $('#boardSummary').innerHTML = `<b>${total}</b> 项作业 · 按学科分类 · <b>${pendingItems.length}</b> ${esc(config.ui.summary_pending)}${noDueText}`;
     $('#boardFoot').innerHTML = renderLegend();
     return;
   }
@@ -1570,9 +1448,11 @@ function renderBoard() {
   if (weekend) {
     summary = `${esc(specialOf('WE').code)} <b>${we.length}</b> · ${esc(specialOf('AM').code)} <b>${am.length}</b> · ${esc(specialOf('BS').code)} <b>${bs.length}</b>`;
   } else if (list.length) {
-    const pending = normalActive.length + bsActive.length;
+    const activeNormalOrBs = [...normalActive, ...bsActive];
+    const freeCount = activeNormalOrBs.filter(item => !dueInfo(item)).length;
+    const pending = activeNormalOrBs.length - freeCount;
     const doneCount = normalDone.length + bsDone.length;
-    summary = `<b>${list.length}</b> 项作业 · <b>${pending}</b> ${esc(config.ui.summary_pending)}${doneCount ? ` · <b>${doneCount}</b> ${esc(config.ui.summary_done)}` : ''}${pendingPublish.length ? ` · <b>${pendingPublish.length}</b> 项定时发布` : ''}`;
+    summary = `<b>${list.length}</b> 项作业 · <b>${pending}</b> ${esc(config.ui.summary_pending)}${freeCount ? ` · <b>${freeCount}</b> ${esc(config.ui.summary_no_due)}` : ''}${doneCount ? ` · <b>${doneCount}</b> ${esc(config.ui.summary_done)}` : ''}${pendingPublish.length ? ` · <b>${pendingPublish.length}</b> 项定时发布` : ''}`;
   }
   $('#boardSummary').innerHTML = summary;
   $('#boardFoot').innerHTML = renderLegend();
@@ -1701,9 +1581,9 @@ function restoreArchived(item) {
 function updateBellBadge() {
   const el = $('#bellNext');
   if (!el) return;
-  const offset = Number(config.bell.offset_seconds) || 0;
-  el.textContent = offset ? `校时 ${offset > 0 ? '+' : ''}${offset}s` : '';
-  el.classList.toggle('is-soon', !!offset);
+  // 时钟下不显示校时文字；校准仍由 config.yaml 的 bell.offset_seconds 生效。
+  el.textContent = '';
+  el.classList.remove('is-soon');
 }
 
 function updateClock() {
@@ -2042,6 +1922,54 @@ function suggestSessionForSubject(subject) {
   return { session: autoSessionName(), advance: config.evening.default_advance_minutes };
 }
 
+function completionFor(row, value) {
+  if (!row || !value) return null;
+  if (!config.prediction || config.prediction.enabled === false) return null;
+  const query = String(value);
+  if (!query.trim()) return null;
+  const q = query.toLowerCase();
+  const candidates = suggestionsFor(ui.subject, query);
+  const match = candidates.find(item => {
+    const text = String(item.text || '');
+    return text.toLowerCase().startsWith(q) && text.length > query.length;
+  });
+  return match ? match.text.slice(0, 90) : null;
+}
+
+function updateRowGhost(input) {
+  if (!input) return;
+  const rowEl = input.closest('.hw-row');
+  if (!rowEl) return;
+  const row = ui.rows[Number(rowEl.getAttribute('data-row'))];
+  const ghost = input.closest('.row-input-wrap')?.querySelector('.row-ghost');
+  if (!ghost) return;
+  const focused = document.activeElement === input;
+  const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  const completion = focused && atEnd ? completionFor(row, input.value) : null;
+  if (!completion) {
+    ghost.hidden = true;
+    ghost.innerHTML = '';
+    return;
+  }
+  ghost.hidden = false;
+  ghost.innerHTML = `<span class="ghost-typed">${esc(input.value)}</span><span class="ghost-rest">${esc(completion.slice(input.value.length))}</span>`;
+}
+
+function acceptCompletion(input) {
+  if (!input) return false;
+  const rowEl = input.closest('.hw-row');
+  if (!rowEl) return false;
+  const row = ui.rows[Number(rowEl.getAttribute('data-row'))];
+  const completion = completionFor(row, input.value);
+  if (!completion) return false;
+  row.content = completion;
+  input.value = completion;
+  try { input.setSelectionRange(completion.length, completion.length); } catch (e) { /* ignore */ }
+  updateRowGhost(input);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
 function renderHwRows(focusIndex = -1) {
   const sessions = config.evening.sessions;
   const lastIndex = sessions.length - 1;
@@ -2067,7 +1995,10 @@ function renderHwRows(focusIndex = -1) {
     return `<div class="hw-row" data-row="${idx}">
       <span class="row-index">${idx + 1}</span>
       <div class="row-main">
-        <input class="row-content" maxlength="90" value="${esc(row.content)}" placeholder="作业内容，例如：完成学案 P42–45" aria-label="第 ${idx + 1} 项作业内容">
+        <div class="row-input-wrap">
+          <input class="row-content" maxlength="90" value="${esc(row.content)}" placeholder="作业内容，例如：完成学案 P42–45" aria-label="第 ${idx + 1} 项作业内容" autocomplete="off" spellcheck="false">
+          <div class="row-ghost" aria-hidden="true" hidden></div>
+        </div>
         <div class="row-meta">
           ${isAm ? `<label class="row-field"><span>收</span><input class="row-am-time" type="time" value="${esc(row.customTime || config.special.AM.default_time || '08:30')}" aria-label="第 ${idx + 1} 项晨间练习收作业时间"></label>` : (showTime ? `<label class="row-field"><span>收</span>
             <select class="row-session" aria-label="第 ${idx + 1} 项收作业时间">${options}</select>
@@ -2087,7 +2018,7 @@ function renderHwRows(focusIndex = -1) {
             <label class="audio-auto-label">自动 <input class="row-audio-auto" type="time" value="${esc(row.audio.autoPlay || '')}"></label>
             <button class="audio-remove" data-audio-remove="${idx}" type="button" aria-label="移除听力">${ICONS.close}</button>
           </div>` : `<button class="audio-pick" data-audio-pick="${idx}" type="button">
-            <svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v6H4zM17 14h3v6h-3z"/></svg>
+            ${ICONS.headphones}
             加入听力音频
           </button>`}
         </div>` : ''}
@@ -3322,8 +3253,33 @@ async function openSettings() {
   $('#setExperimentalNoContext').checked = !!prefs.experimentalNoContextMenu;
   $('#setExperimentalAutoDone').checked = !!prefs.experimentalAutoDone;
   $('#setExperimentalDynamicFont').checked = !!prefs.experimentalDynamicFont;
+  $('#setExperimentalHighContrast').checked = !!prefs.experimentalHighContrast;
   $('#setListenReminder').value = String(config.listening.reminder_seconds || 60);
   $('#setClassIslandEnabled').checked = !!(config.classisland && config.classisland.enabled);
+  $('#setHwFontSize').value = String(config.display.homework_font_size);
+  $('#setHwLineHeight').value = String(config.display.homework_line_height);
+  $('#setItemGap').value = String(config.display.item_gap);
+  $('#setDisplayContrast').value = String(config.display.contrast);
+  $('#setNoticeFontSize').value = String(config.notices.font_size);
+  $('#setPredictionEnabled').checked = !!config.prediction.enabled;
+  $('#setPredictionMax').value = String(config.prediction.max_suggestions);
+  $('#setPredictionMin').value = String(config.prediction.token_min_chars);
+  $('#setListenSuffix').value = config.listening.title_suffix;
+  $('#setSpectrumBars').value = String(config.listening.spectrum_bars);
+  $('#setOtherOffset').value = String(config.time.other_time_offset_minutes);
+  $('#setPublishLabel').value = config.publish.label;
+  $('#setUiPending').value = config.ui.summary_pending;
+  $('#setUiNoDue').value = config.ui.summary_no_due;
+  $('#setUiDone').value = config.ui.summary_done;
+  $('#setUiBoardTitle').value = config.ui.board_title;
+  $('#setThemeAccent').value = config.theme.accent;
+  $('#setThemeAccentBright').value = config.theme.accent_bright;
+  $('#setThemeGreen').value = config.theme.green;
+  $('#setThemeRed').value = config.theme.red;
+  $('#setThemeBg').value = config.theme.background;
+  $('#setThemeBgDeep').value = config.theme.background_deep;
+  $('#setSettingsAutosave').checked = !(config.settings && config.settings.autosave === false);
+  $('#aboutVersion').textContent = APP_VERSION;
   syncSwitchStates();
   $('#setBlacklistEnabled').checked = !!config.blacklist.enabled;
   $('#setBlacklistMessage').value = config.blacklist.message;
@@ -3573,14 +3529,66 @@ function saveSettingsInternal(closeAfter = true, silent = false) {
     message: $('#setBlacklistMessage').value.trim() || raw.blacklist.message
   };
   raw.listening = { ...raw.listening, reminder_seconds: listenReminder };
-  raw.notices = { ...raw.notices, reminders, answers };
+  const numberValue = (id, fallback) => {
+    const el = $(id);
+    if (!el || String(el.value).trim() === '') return fallback;
+    const value = Number(el.value);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  raw.display = {
+    ...raw.display,
+    homework_font_size: numberValue('#setHwFontSize', raw.display.homework_font_size),
+    homework_line_height: numberValue('#setHwLineHeight', raw.display.homework_line_height),
+    item_gap: numberValue('#setItemGap', raw.display.item_gap),
+    contrast: numberValue('#setDisplayContrast', raw.display.contrast)
+  };
+  raw.notices = {
+    ...raw.notices,
+    reminders,
+    answers,
+    font_size: numberValue('#setNoticeFontSize', raw.notices.font_size)
+  };
+  raw.prediction = {
+    ...raw.prediction,
+    enabled: $('#setPredictionEnabled').checked,
+    max_suggestions: numberValue('#setPredictionMax', raw.prediction.max_suggestions),
+    token_min_chars: numberValue('#setPredictionMin', raw.prediction.token_min_chars)
+  };
+  raw.listening = {
+    ...raw.listening,
+    reminder_seconds: listenReminder,
+    title_suffix: $('#setListenSuffix').value.trim() || raw.listening.title_suffix,
+    spectrum_bars: numberValue('#setSpectrumBars', raw.listening.spectrum_bars)
+  };
+  raw.time = {
+    ...raw.time,
+    other_time_offset_minutes: numberValue('#setOtherOffset', raw.time.other_time_offset_minutes)
+  };
+  raw.publish = { ...raw.publish, label: $('#setPublishLabel').value.trim() || raw.publish.label };
+  raw.ui = {
+    ...raw.ui,
+    summary_pending: $('#setUiPending').value.trim() || raw.ui.summary_pending,
+    summary_no_due: $('#setUiNoDue').value.trim() || raw.ui.summary_no_due,
+    summary_done: $('#setUiDone').value.trim() || raw.ui.summary_done,
+    board_title: $('#setUiBoardTitle').value.trim() || raw.ui.board_title
+  };
+  raw.theme = {
+    ...raw.theme,
+    accent: $('#setThemeAccent').value || raw.theme.accent,
+    accent_bright: $('#setThemeAccentBright').value || raw.theme.accent_bright,
+    green: $('#setThemeGreen').value || raw.theme.green,
+    red: $('#setThemeRed').value || raw.theme.red,
+    background: $('#setThemeBg').value || raw.theme.background,
+    background_deep: $('#setThemeBgDeep').value || raw.theme.background_deep
+  };
+  raw.settings = { ...raw.settings, autosave: $('#setSettingsAutosave').checked };
   raw.classisland = { ...raw.classisland, enabled: $('#setClassIslandEnabled').checked };
   try {
     config = normalizeConfig(raw, DEFAULT_CFG);
   } catch (e) {
     return fail(e.message);
   }
-  configSource = serverMode ? '同级目录' : (rootHandle ? '数据文件夹' : '临时（未保存）');
+  configSource = serverMode ? '数据目录 config.yaml' : (rootHandle ? '数据文件夹/config.yaml' : '临时（未保存）');
   saveConfig();
   applyConfig();
   renderBoard();
@@ -3707,6 +3715,8 @@ function verifySnapshot(snapshot) {
 }
 
 const DATA_GLOBAL_FILE = '_学习数据.json';
+const DATA_CONFIG_FILE = 'config.yaml';
+const DATA_SECURITY_FILE = 'security.key';
 const DATA_DAY_FILE = '作业.json';
 
 function globalSnapshot() {
@@ -3714,9 +3724,7 @@ function globalSnapshot() {
     app: '晚自习作业板',
     version: 2,
     savedAt: new Date().toISOString(),
-    config: deepClone(config),
     prefs: deepClone(prefs),
-    security: deepClone(security),
     classIsland: classIsland.schedule ? {
       folder: classIsland.folder || '',
       profileName: classIsland.profileName || '',
@@ -3740,7 +3748,7 @@ function daySnapshot(day = today, list = items) {
 }
 
 function snapshotData() {
-  return { ...globalSnapshot(), day: today, items: deepClone(items) };
+  return { ...globalSnapshot(), config: deepClone(config), security: deepClone(security), day: today, items: deepClone(items) };
 }
 
 function formatSavedTime(ts) {
@@ -3780,7 +3788,7 @@ function refreshDataUI() {
 
   const tree = $('#dataTree');
   if (tree) {
-    tree.innerHTML = `${serverMode ? './作业数据' : esc(rootName || '作业数据')}/\n├─ ${DATA_GLOBAL_FILE}      配置 / 猜你想输 / 提醒音\n├─ 音频/               英语听力\n└─ ${today}/\n   └─ ${DATA_DAY_FILE}      ${todayItems().length} 项作业`;
+    tree.innerHTML = `${serverMode ? './作业数据' : esc(rootName || '作业数据')}/\n├─ ${DATA_GLOBAL_FILE}      输入记忆 / 课表 / 提醒音\n├─ ${DATA_CONFIG_FILE}         界面、时段、听力与通知配置\n├─ ${DATA_SECURITY_FILE}        超级管理员密码哈希\n├─ 音频/               英语听力\n└─ ${today}/\n   └─ ${DATA_DAY_FILE}      ${todayItems().length} 项作业`;
   }
 
   const state = $('#dataModalState');
@@ -3840,25 +3848,34 @@ async function ensureWritePermission(handle, allowPrompt = false) {
   }
 }
 
-async function readJsonFromDir(dir, name) {
+async function readTextFromDir(dir, name) {
   try {
     const fileHandle = await dir.getFileHandle(name);
     const file = await fileHandle.getFile();
     if (!file.size) return null;
     const text = await readFileText(file);
-    if (!text.trim()) return null;
-    return parseJsonLoose(text);
+    return text.trim() ? text : null;
   } catch (e) {
     if (e && e.name === 'NotFoundError') return null;
     throw e;
   }
 }
 
-async function writeJsonToDir(dir, name, data) {
+async function writeTextToDir(dir, name, text) {
   const fileHandle = await dir.getFileHandle(name, { create: true });
   const writable = await fileHandle.createWritable();
-  await writable.write(JSON.stringify(data, null, 2));
+  await writable.write(String(text));
   await writable.close();
+}
+
+async function readJsonFromDir(dir, name) {
+  const text = await readTextFromDir(dir, name);
+  if (text == null) return null;
+  return parseJsonLoose(text);
+}
+
+async function writeJsonToDir(dir, name, data) {
+  await writeTextToDir(dir, name, JSON.stringify(data, null, 2));
 }
 
 async function getDayDirectory(handle, day, create) {
@@ -3878,42 +3895,10 @@ async function readDayItems(handle, day) {
   return sanitizeItems(dayItemsFromPayload(data), day);
 }
 
-/* ---------- 新旧数据兼容：文件形状 / 字段别名 / 宽松 JSON ---------- */
-function stripJsonComments(text) {
-  let out = '';
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inString) {
-      out += c;
-      if (escaped) escaped = false;
-      else if (c === '\\') escaped = true;
-      else if (c === '"') inString = false;
-      continue;
-    }
-    if (c === '"') { inString = true; out += c; continue; }
-    if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++;
-      out += '\n';
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '*') {
-      i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
-      i++;
-      continue;
-    }
-    out += c;
-  }
-  return out;
-}
-
+/* ---------- 新旧数据兼容：文件形状 / 字段别名 ---------- */
 function parseJsonLoose(text) {
-  let clean = String(text == null ? '' : text).replace(/^\uFEFF/, '').trim();
+  const clean = String(text == null ? '' : text).replace(/^\uFEFF/, '').trim();
   if (!clean) throw new Error('文件内容为空');
-  try { return JSON.parse(clean); } catch (e) { /* try looser */ }
-  clean = stripJsonComments(clean).replace(/,\s*([}\]])/g, '$1');
   return JSON.parse(clean);
 }
 
@@ -4054,12 +4039,17 @@ function validateCombinedData(data) {
   validateGlobalData(data);
 }
 
-function applyGlobalData(data) {
-  if (!data) return;
-  const src = migrateGlobalData(data);
-  if (src.config) config = normalizeConfig(src.config, DEFAULT_CFG);
-  if (src.prefs) prefs = sanitizePrefs(src.prefs);
-  security = src.security ? sanitizeSecurity(src.security) : sanitizeSecurity(null);
+function applyGlobalData(data, overrides = {}) {
+  if (!data && !overrides.config && !overrides.security) return;
+  const src = data ? migrateGlobalData(data) : {};
+  if (overrides.config !== undefined) config = normalizeConfig(overrides.config, DEFAULT_CFG);
+  else if (src.config) config = normalizeConfig(src.config, DEFAULT_CFG);
+  if (overrides.security !== undefined) security = sanitizeSecurity(overrides.security);
+  else if (src.security) security = sanitizeSecurity(src.security);
+  if (data) {
+    if (src.prefs) prefs = sanitizePrefs(src.prefs);
+    if (!overrides.security && !src.security) security = sanitizeSecurity(null);
+  }
   if (src.classIsland && isObj(src.classIsland) && isObj(src.classIsland.schedule)) {
     classIsland = {
       schedule: sanitizeClassIslandSchedule(src.classIsland.schedule),
@@ -4073,7 +4063,7 @@ function applyGlobalData(data) {
   }
   if (src.voice && typeof src.voice.b64 === 'string' && src.voice.b64) {
     customVoice = { name: src.voice.name || '自定义语音', b64: src.voice.b64 };
-  } else {
+  } else if (src.voice === null || data) {
     customVoice = null;
   }
   audioBuffer = null;
@@ -4114,7 +4104,7 @@ async function initServerMode() {
     const globalBackupOk = verifySnapshot(state.globalBackup) === 'ok';
     const globalStatus = verifySnapshot(globalData);
     if (globalData && globalStatus !== 'ok') {
-      const choice = await askIntegrity('学习数据文件被修改', globalStatus, globalBackupOk, '文件：_学习数据.json · 配置、输入记忆、提醒音');
+      const choice = await askIntegrity('学习数据文件被修改', globalStatus, globalBackupOk, '文件：_学习数据.json · 输入记忆、课表、提醒音（配置与密码分别见 config.yaml / security.key）');
       if (choice === 'restore' && globalBackupOk) globalData = state.globalBackup;
       integrityChanged = true;
     }
@@ -4125,11 +4115,16 @@ async function initServerMode() {
       if (choice === 'restore' && dayBackupOk) dayData = state.dayBackup;
       integrityChanged = true;
     }
-    if (globalData) {
-      globalData = migrateGlobalData(globalData);
-      applyGlobalData(globalData);
+    let fileConfig;
+    if (typeof state.configYaml === 'string' && state.configYaml.trim()) {
+      try { fileConfig = parseYaml(state.configYaml); } catch (e) { fileConfig = undefined; }
     }
-    if (!globalData || !globalData.config) await loadBundledConfig();
+    const fileSecurity = state.security && isObj(state.security) ? state.security : undefined;
+    const needsFileMigration = (!state.configYaml && !!(globalData && globalData.config))
+      || (!state.security && !!(globalData && globalData.security));
+    if (globalData) globalData = migrateGlobalData(globalData);
+    if (globalData || fileConfig || fileSecurity) applyGlobalData(globalData, { config: fileConfig, security: fileSecurity });
+    if (fileConfig === undefined && (!globalData || !globalData.config)) await loadBundledConfig();
     const nextToday = state.date || today;
     let nextItems = dayData ? sanitizeItems(dayItemsFromPayload(dayData), nextToday) : [];
     if (!nextItems.length && globalData) nextItems = sanitizeItems(dayItemsFromPayload(globalData), nextToday);
@@ -4137,7 +4132,7 @@ async function initServerMode() {
     shutdownToken = String(state.shutdownToken || '');
     today = nextToday;
     items = nextItems;
-    configSource = '同级目录';
+    configSource = fileConfig ? '数据目录 config.yaml' : '同级目录';
     dirty = false;
     dataError = '';
     autoPlayed.clear();
@@ -4152,6 +4147,7 @@ async function initServerMode() {
       toast('已自动兼容旧版数据格式');
       setTimeout(() => { saveNow(false); }, 120);
     }
+    if (needsFileMigration && !legacyDataMigrated) setTimeout(() => { saveNow(false); }, 160);
     if (integrityChanged) setTimeout(() => { saveNow(false); }, 120);
     return true;
   } catch (e) {
@@ -4258,7 +4254,12 @@ async function saveServer(manual = false) {
     const days = await collectDaysForSave();
     const signedDays = {};
     for (const [dayKey, dayData] of Object.entries(days)) signedDays[dayKey] = signSnapshot(dayData);
-    const payload = { global: signSnapshot(globalSnapshot()), days: signedDays };
+    const payload = {
+      global: signSnapshot(globalSnapshot()),
+      days: signedDays,
+      configYaml: configYamlText(),
+      security: deepClone(security)
+    };
     if (HW_BRIDGE) {
       const result = await HW_BRIDGE.save(payload);
       if (!result || !result.ok) throw new Error('本地应用保存失败');
@@ -4321,6 +4322,8 @@ async function saveNow(manual = false) {
   try {
     await writeJsonToDir(rootHandle, DATA_GLOBAL_FILE, globalData);
     await writeJsonToDir(rootHandle, DATA_GLOBAL_BACKUP, globalData);
+    await writeTextToDir(rootHandle, DATA_CONFIG_FILE, configYamlText());
+    await writeTextToDir(rootHandle, DATA_SECURITY_FILE, JSON.stringify(security, null, 2) + '\n');
     const days = await collectDaysForSave();
     for (const [dayKey, dayDataToWrite] of Object.entries(days)) {
       const signed = signSnapshot(dayDataToWrite);
@@ -4374,9 +4377,13 @@ async function connectDataFolder() {
     let globalBackup = null;
     let dayBackup = null;
     let dayItems = [];
+    let configText = null;
+    let securityText = null;
     try {
       globalData = await readJsonFromDir(handle, DATA_GLOBAL_FILE);
       globalBackup = await readJsonFromDir(handle, DATA_GLOBAL_BACKUP);
+      configText = await readTextFromDir(handle, DATA_CONFIG_FILE);
+      securityText = await readTextFromDir(handle, DATA_SECURITY_FILE);
       if (globalData) validateGlobalData(globalData);
       if (globalBackup) validateGlobalData(globalBackup);
       const dayDir = await getDayDirectory(handle, today, false);
@@ -4391,7 +4398,16 @@ async function connectDataFolder() {
       throw new Error('读取文件夹失败：' + (e.message || '未知错误'));
     }
 
-    const hasData = !!globalData || !!dayData;
+    let fileConfig;
+    if (configText && configText.trim()) {
+      try { fileConfig = parseYaml(configText); } catch (e) { fileConfig = undefined; }
+    }
+    let fileSecurity;
+    if (securityText && securityText.trim()) {
+      try { fileSecurity = JSON.parse(securityText.replace(/^\uFEFF/, '')); } catch (e) { fileSecurity = undefined; }
+      if (fileSecurity && !isObj(fileSecurity)) fileSecurity = undefined;
+    }
+    const hasData = !!globalData || !!dayData || !!fileConfig || !!fileSecurity;
     if (hasData && (items.length || dirty)) {
       const ok = await askConfirm(
         '载入数据文件夹',
@@ -4417,7 +4433,7 @@ async function connectDataFolder() {
       integrityChanged = true;
     }
 
-    if (globalData) applyGlobalData(globalData);
+    if (globalData || fileConfig || fileSecurity) applyGlobalData(globalData, { config: fileConfig, security: fileSecurity });
     items = dayData
       ? sanitizeItems(dayItemsFromPayload(dayData), today)
       : (globalData ? sanitizeItems(dayItemsFromPayload(globalData), today) : []);
@@ -4523,13 +4539,14 @@ async function refreshAudioUrls() {
 async function getAudioUrl(item) {
   const file = item && item.audio && item.audio.file;
   if (!file) return null;
-  if (serverMode) return HW_BRIDGE ? HW_BRIDGE.audioUrl(file) : '/api/audio/' + encodeURIComponent(file);
+  // 新加入的本地音频优先用 blob URL，保存前也能立即试听/播放；保存后仍可继续使用。
   if (audioUrls.has(file)) return audioUrls.get(file);
   if (audioBlobs.has(file)) {
     const url = URL.createObjectURL(audioBlobs.get(file));
     audioUrls.set(file, url);
     return url;
   }
+  if (serverMode) return HW_BRIDGE ? HW_BRIDGE.audioUrl(file) : '/api/audio/' + encodeURIComponent(file);
   if (rootHandle) {
     try {
       const dir = await rootHandle.getDirectoryHandle('音频');
@@ -4580,8 +4597,8 @@ function updateListenButton() {
   if (!audio || !btn) return;
   const playing = !audio.paused && !audio.ended;
   btn.innerHTML = playing
-    ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'
-    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    ? ICONS.pause
+    : ICONS.play;
   btn.setAttribute('aria-label', playing ? '暂停' : '播放');
   syncListenProgress();
 }
@@ -4753,7 +4770,7 @@ async function startListening(item) {
     toast('没有找到听力音频文件，请重新选择');
     return false;
   }
-  if (previewAudio) { previewAudio.pause(); previewAudio = null; }
+  stopPreviewAudio();
   listeningActive = true;
   listeningItem = item;
   spectrumSmoothed = new Float32Array(0);
@@ -4768,7 +4785,7 @@ async function startListening(item) {
   const audio = $('#listenAudio');
   audio.pause();
   audio.src = url;
-  audio.currentTime = 0;
+  audio.load();
   audio.playbackRate = Number(($('#listenRate') && $('#listenRate').value) || config.listening.default_rate || 1);
   const volumePct = Number(($('#listenVolume') && $('#listenVolume').value));
   audio.volume = Number.isFinite(volumePct) ? volumePct / 100 : (config.listening.default_volume ?? 1);
@@ -4855,11 +4872,60 @@ function checkAutoAudio() {
   }
 }
 
-function previewAudioUrl(url) {
+function syncPreviewButtons() {
+  $$('[data-audio-preview]').forEach(btn => {
+    const idx = Number(btn.getAttribute('data-audio-preview'));
+    const playing = !!(previewAudio && previewAudioRow === idx && !previewAudio.paused && !previewAudio.ended);
+    btn.textContent = playing ? '■' : '▶';
+    btn.classList.toggle('is-playing', playing);
+    btn.setAttribute('aria-label', playing ? '停止试听' : '试听');
+    btn.title = playing ? '停止试听' : '试听';
+  });
+}
+
+function stopPreviewAudio() {
+  previewRequestId += 1;
+  if (previewAudio) {
+    try { previewAudio.pause(); } catch (e) { /* ignore */ }
+    previewAudio = null;
+  }
+  previewAudioRow = -1;
+  syncPreviewButtons();
+}
+
+async function togglePreviewAudio(rowIndex) {
+  if (previewAudio && previewAudioRow === rowIndex && !previewAudio.paused) {
+    stopPreviewAudio();
+    return;
+  }
+  stopPreviewAudio();
+  const row = ui.rows[rowIndex];
+  if (!row || !row.audio) return;
+  const requestId = ++previewRequestId;
+  const url = await getAudioUrl({ audio: row.audio });
+  if (requestId !== previewRequestId) return;
   if (!url) { toast('音频还没有准备好'); return; }
-  if (previewAudio) { previewAudio.pause(); previewAudio = null; }
-  previewAudio = new Audio(url);
-  previewAudio.play().catch(() => toast('无法播放这个音频'));
+  previewAudioRow = rowIndex;
+  const audio = new Audio(url);
+  previewAudio = audio;
+  audio.addEventListener('play', syncPreviewButtons);
+  audio.addEventListener('pause', syncPreviewButtons);
+  audio.addEventListener('ended', () => {
+    if (previewAudio === audio) {
+      previewAudio = null;
+      previewAudioRow = -1;
+      syncPreviewButtons();
+    }
+  });
+  syncPreviewButtons();
+  audio.play().catch(() => {
+    if (previewAudio === audio) {
+      previewAudio = null;
+      previewAudioRow = -1;
+      syncPreviewButtons();
+    }
+    toast('无法播放这个音频');
+  });
 }
 
 async function disconnectDataFolder() {
@@ -5022,6 +5088,7 @@ function applyViewState() {
   document.body.classList.toggle('anim-more', !!prefs.experimentalMoreAnimations && !prefs.experimentalReduceAnimations);
   document.body.classList.toggle('anim-reduce', !!prefs.experimentalReduceAnimations);
   document.body.classList.toggle('dynamic-font', !!prefs.experimentalDynamicFont);
+  document.body.classList.toggle('high-contrast', !!prefs.experimentalHighContrast);
   const hideBtn = $('#hideCursorBtn');
   if (hideBtn) {
     hideBtn.classList.toggle('is-on', !!prefs.hideCursor);
@@ -5133,7 +5200,7 @@ function startShutdownSequence() {
   const count = $('#shutdownCount');
   const mode = $('#shutdownMode');
   const warning = overlay && overlay.querySelector('.shutdown-warning');
-  if (warning) warning.textContent = '长按确认已完成。倒计时结束后执行关机；按 Esc 或下方按钮可取消。';
+  if (warning) warning.textContent = '长按确认已完成。倒计时结束后执行关机；按 Esc 可取消。';
   if (count) count.textContent = '10';
   if (mode) {
     mode.textContent = serverMode && shutdownToken
@@ -5174,8 +5241,8 @@ function startAutoShutdownCountdown(seconds, preview = false) {
       : '自动关机 · 倒计时结束将关机';
   }
   if (warning) warning.textContent = shutdownAutoPreview
-    ? '这是预览。倒计时结束后自动关闭；按 Esc 或下方按钮可提前取消。'
-    : '自动关机即将开始。倒计时结束后执行关机；按 Esc 或下方按钮可取消本次关机。';
+    ? '这是预览。倒计时结束后自动关闭；按 Esc 可提前结束预览。'
+    : '自动关机即将开始。倒计时结束后执行关机；按 Esc 可取消本次关机。';
   if (overlay) {
     overlay.classList.add('is-open');
     overlay.setAttribute('aria-hidden', 'false');
@@ -5259,7 +5326,8 @@ function applyExperimental() {
     setExperimentalReduceAnim: 'experimentalReduceAnimations',
     setExperimentalNoContext: 'experimentalNoContextMenu',
     setExperimentalAutoDone: 'experimentalAutoDone',
-    setExperimentalDynamicFont: 'experimentalDynamicFont'
+    setExperimentalDynamicFont: 'experimentalDynamicFont',
+    setExperimentalHighContrast: 'experimentalHighContrast'
   };
   for (const [id, key] of Object.entries(map)) {
     const input = document.getElementById(id);
@@ -5268,6 +5336,7 @@ function applyExperimental() {
   document.body.classList.toggle('anim-more', !!prefs.experimentalMoreAnimations && !prefs.experimentalReduceAnimations);
   document.body.classList.toggle('anim-reduce', !!prefs.experimentalReduceAnimations);
   document.body.classList.toggle('dynamic-font', !!prefs.experimentalDynamicFont);
+  document.body.classList.toggle('high-contrast', !!prefs.experimentalHighContrast);
   syncSwitchStates();
 }
 
@@ -5286,6 +5355,7 @@ function applyConfig() {
   root.setProperty('--hw-line-height', String(config.display.homework_line_height));
   root.setProperty('--item-gap', config.display.item_gap + 'px');
   root.setProperty('--contrast', String(config.display.contrast));
+  root.setProperty('--notice-font-size', config.notices.font_size + 'px');
 
   $('#brandTitle').textContent = config.app.title;
   $('#brandClass').textContent = config.app.class_name || '未设置班级';
@@ -5409,6 +5479,7 @@ function closeModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (id === 'settingsModal') { settingsSuperAuthed = false; securityPageAuthed = false; }
+  if (id === 'addModal' || id === 'editModal') stopPreviewAudio();
   el.classList.remove('is-open');
   el.setAttribute('aria-hidden', 'true');
   setTimeout(() => {
@@ -6224,6 +6295,20 @@ function bindEvents() {
     if (!rowEl) return;
     ui.activeRow = Number(rowEl.getAttribute('data-row'));
     renderSuggestions();
+    if (event.target.classList.contains('row-content')) updateRowGhost(event.target);
+  });
+  $('#hwRows').addEventListener('focusout', event => {
+    if (event.target.classList.contains('row-content')) {
+      const ghost = event.target.closest('.row-input-wrap')?.querySelector('.row-ghost');
+      if (ghost) { ghost.hidden = true; ghost.innerHTML = ''; }
+    }
+  });
+  $('#hwRows').addEventListener('keydown', event => {
+    const input = event.target;
+    if (!input || !input.classList || !input.classList.contains('row-content')) return;
+    if (event.key === 'Tab' || (event.key === 'ArrowRight' && input.selectionStart === input.value.length && input.selectionEnd === input.value.length)) {
+      if (acceptCompletion(input)) event.preventDefault();
+    }
   });
 
   $('#hwRows').addEventListener('input', event => {
@@ -6238,6 +6323,7 @@ function bindEvents() {
       updateRowDue(index);
       updateBatchSummary();
       renderSuggestions();
+      updateRowGhost(event.target);
     } else if (event.target.classList.contains('row-advance-input')) {
       const session = config.evening.sessions.find(s => s.name === row.session);
       const maxAdvance = row.session && isLastSession(row.session) && session
@@ -6307,8 +6393,7 @@ function bindEvents() {
     }
     const preview = event.target.closest('[data-audio-preview]');
     if (preview) {
-      const row = ui.rows[Number(preview.getAttribute('data-audio-preview'))];
-      if (row && row.audio) getAudioUrl({ audio: row.audio }).then(previewAudioUrl);
+      togglePreviewAudio(Number(preview.getAttribute('data-audio-preview')));
       return;
     }
     const button = event.target.closest('[data-row-remove]');
@@ -6331,6 +6416,7 @@ function bindEvents() {
     try { audioUrls.set(key, URL.createObjectURL(file)); } catch (e) { /* ignore */ }
     row.audio = { name: file.name, file: key, autoPlay: '' };
     renderHwRows(ui.audioRow);
+    syncPreviewButtons();
     toast('已加入听力音频，可设置自动播放时间');
   });
 
@@ -6411,7 +6497,6 @@ function bindEvents() {
   $('#moreBtn').addEventListener('pointercancel', endMoreHold);
   $('#moreBtn').addEventListener('contextmenu', event => { if (prefs.experimentalShutdown) event.preventDefault(); });
   window.addEventListener('pointerup', endMoreHold);
-  $('#shutdownCancel').addEventListener('click', closeShutdownOverlay);
   $('#hideCursorBtn').addEventListener('click', () => {
     prefs.hideCursor = !prefs.hideCursor;
     savePrefs();
@@ -6477,6 +6562,13 @@ function bindEvents() {
     syncSwitchStates();
     renderBoard();
     toast(prefs.experimentalDynamicFont ? '按学科分类动态字号已开启' : '已使用固定字号');
+  });
+  $('#setExperimentalHighContrast').addEventListener('change', event => {
+    prefs.experimentalHighContrast = !!event.target.checked;
+    savePrefs();
+    applyViewState();
+    syncSwitchStates();
+    toast(prefs.experimentalHighContrast ? '高对比度界面已开启' : '已恢复标准对比度');
   });
   $('#notifyOpenBtn').addEventListener('click', () => { closeMoreMenu(); openNoticeModal(); });
   $('#settingsNotifyBtn').addEventListener('click', openNoticeModal);
@@ -6643,13 +6735,15 @@ function bindEvents() {
     const current = row.content.trim();
     let next = text;
     if (current && current !== text) {
-      next = current.includes(text) ? current : current + '；' + text;
+      next = current.includes(text) ? current : current + ';' + text;
     }
     row.content = next.slice(0, 90);
     const input = document.querySelector(`#hwRows .hw-row[data-row="${ui.activeRow}"] .row-content`);
     if (input) {
       input.value = row.content;
       input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* ignore */ }
+      updateRowGhost(input);
     }
     updateRowDue(ui.activeRow);
     updateBatchSummary();
@@ -6677,6 +6771,23 @@ function bindEvents() {
     if (row) row.remove();
     updateSessionDeleteButtons();
   });
+  const openExternalUrl = url => {
+    if (HW_BRIDGE && HW_BRIDGE.openExternal) {
+      HW_BRIDGE.openExternal(url).catch(() => {});
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
+  };
+  $$('a[data-external]').forEach(link => {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      openExternalUrl(link.getAttribute('href'));
+    });
+  });
+  const openGithubBtn = $('#openGithubBtn');
+  if (openGithubBtn) openGithubBtn.addEventListener('click', () => openExternalUrl('https://github.com/MomoLawson/homework-board'));
+  const openLicenseBtn = $('#openLicenseBtn');
+  if (openLicenseBtn) openLicenseBtn.addEventListener('click', () => openExternalUrl('https://github.com/MomoLawson/homework-board/blob/main/LICENSE'));
   $('#saveSettingsBtn').addEventListener('click', saveSettings);
   $('#saveSuperBtn').addEventListener('click', setSuperPassword);
   $('#toggleSecurityBtn').addEventListener('click', toggleSecurity);
@@ -6891,6 +7002,32 @@ function toggleFullscreen() {
   }
 }
 
+async function refreshSeewoAppIcons() {
+  if (!HW_BRIDGE && !serverMode) return;
+  const tasks = [['board', '#seewoBoardBtn'], ['visualizer', '#seewoCamBtn']];
+  for (const [kind, selector] of tasks) {
+    const btn = $(selector);
+    if (!btn || btn.classList.contains('has-app-icon')) continue;
+    try {
+      let dataUrl = '';
+      if (HW_BRIDGE && HW_BRIDGE.getAppIcon) {
+        const result = await HW_BRIDGE.getAppIcon(kind);
+        if (result && result.ok && result.dataUrl) dataUrl = result.dataUrl;
+      } else if (serverMode) {
+        const response = await fetch('/api/app-icon?app=' + encodeURIComponent(kind), { cache: 'force-cache' });
+        if (response.ok) {
+          const blob = await response.blob();
+          if (blob && blob.size) dataUrl = URL.createObjectURL(blob);
+        }
+      }
+      if (!dataUrl) continue;
+      const holder = btn.querySelector('[data-icon]') || btn;
+      holder.innerHTML = `<img class="app-icon" src="${dataUrl}" alt="" draggable="false">`;
+      btn.classList.add('has-app-icon');
+    } catch (e) { /* 没有图标时保留默认 SVG */ }
+  }
+}
+
 async function openSeewoApp(appId) {
   const name = appId === 'visualizer' ? '希沃视频展台' : '希沃白板';
   if (!serverMode) {
@@ -6982,7 +7119,7 @@ function sanitizePrefs(raw) {
     subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
     experimentalGlass: false, experimentalShutdown: false,
     experimentalMoreAnimations: false, experimentalReduceAnimations: false,
-    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false, experimentalHighContrast: false
   };
   const out = { ...raw };
   if (!isObj(out.subjects)) out.subjects = {};
@@ -6999,6 +7136,7 @@ function sanitizePrefs(raw) {
   out.experimentalNoContextMenu = !!out.experimentalNoContextMenu;
   out.experimentalAutoDone = !!out.experimentalAutoDone;
   out.experimentalDynamicFont = !!out.experimentalDynamicFont;
+  out.experimentalHighContrast = !!out.experimentalHighContrast;
   delete out.experimental;
   return out;
 }
@@ -7084,7 +7222,7 @@ function init() {
     subjects: {}, lastSubject: '', themeMode: 'dark', hideCursor: false, subjectView: false,
     experimentalGlass: false, experimentalShutdown: false,
     experimentalMoreAnimations: false, experimentalReduceAnimations: false,
-    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false
+    experimentalNoContextMenu: false, experimentalAutoDone: false, experimentalDynamicFont: false, experimentalHighContrast: false
   };
   classIsland = { schedule: null, folder: '', profileName: '', updatedAt: 0, error: '' };
   activeNotices.clear();
@@ -7100,6 +7238,7 @@ function init() {
   if (DEMO) seedDemo();
   autoDoneArmAt = nowMs();
 
+  hydrateIcons();
   bindEvents();
   applyConfig();
   renderBoard();
@@ -7107,6 +7246,7 @@ function init() {
   drawHistory();
   refreshDataUI();
   initServerMode();
+  setTimeout(refreshSeewoAppIcons, 700);
 
   if (HW_BRIDGE) {
     const appSettingsBtn = $('#appSettingsBtn');

@@ -1,7 +1,7 @@
 {
   "name": "homework-board",
   "productName": "作业板",
-  "version": "4.0.3",
+  "version": "5.0.0",
   "description": "面向教室大屏的离线作业板",
   "main": "main.js",
   "author": "MomoLawson",
@@ -39,6 +39,14 @@
       {
         "from": "../native/helper/fonts/OFL.txt",
         "to": "licenses/NotoSansCJK-OFL.txt"
+      },
+      {
+        "from": "../native/helper/countdown-winui3.ps1",
+        "to": "helper/countdown-winui3.ps1"
+      },
+      {
+        "from": "../THIRD_PARTY_LICENSES.md",
+        "to": "licenses/THIRD_PARTY_LICENSES.md"
       }
     ],
     "win": {
@@ -65,5 +73,8 @@
       "include": "nsis-custom.nsh",
       "artifactName": "homework-board-setup-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "js-yaml": "^5.6.2"
   }
 }

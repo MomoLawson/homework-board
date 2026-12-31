@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('homeworkBridge', {
   uploadAudio: (name, data) => ipcRenderer.invoke('hw:upload-audio', name, data),
   audioUrl: (name) => 'hw-media://audio/' + encodeURIComponent(String(name || '')),
   openApp: (appId) => ipcRenderer.invoke('hw:open-app', appId),
+  getAppIcon: (appId) => ipcRenderer.invoke('hw:app-icon', appId),
+  openExternal: (url) => ipcRenderer.invoke('hw:open-external', url),
   shutdown: () => ipcRenderer.invoke('hw:shutdown'),
   openAppSettings: () => ipcRenderer.invoke('hw:open-app-settings'),
   onOpenBoardSettings: (callback) => {

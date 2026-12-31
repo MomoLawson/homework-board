@@ -5,7 +5,9 @@
 #  双击「启动作业板.bat」后，数据自动保存在 HTML 同级的「作业数据」里：
 #
 #    作业数据/
-#      _学习数据.json      配置、猜你想输、提醒音
+#      config.yaml         界面、时段、听力、通知等配置（自动保存）
+#      security.key        超级管理员/学科密码哈希
+#      _学习数据.json      猜你想输、课表、提醒音、偏好
 #      _学习数据.orig.json 防篡改备份
 #      音频/               英语听力音频
 #      2026-11-27/
@@ -19,7 +21,7 @@
 #  双击「启动作业板.bat」，不要直接双击 HTML。
 #
 #  密码保护不在本文件里：设置 → 安全，密码以 PBKDF2 哈希保存在
-#  _学习数据.json 的 security 字段。
+#  数据目录的 security.key 文件。
 #
 #  修改本文件后：设置 → 配置与数据 → 导入 config.yaml。
 #  导入后的配置会随作业一起写入数据文件夹，重启后从数据文件夹恢复。
@@ -54,6 +56,7 @@ ui:
   empty_button: "布置第一项作业"
   summary_default: "按收交时间排序"
   summary_pending: "项待收"
+  summary_no_due: "项不收"
   summary_done: "项已收"
   collected: "COLLECTED · 已收"
   done_all: "全部完成"
@@ -119,6 +122,7 @@ blacklist:
 # 通知 / 定时提醒 / 定时答案（也可以在设置 → 通知与课表中编辑）
 notices:
   default_seconds: 10    # 普通通知显示时长（秒）
+  font_size: 15          # 通知正文字号（px，11–40）
   reminders: []          # [{ id, time, text, countdown, lead, enabled }]
   answers: []            # [{ id, time, text, image, duration, enabled }]
 

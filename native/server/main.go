@@ -22,7 +22,7 @@ import (
 
 const (
 	appID     = "homework-board"
-	appVer    = "3.1.0"
+	appVer    = "5.0.0"
 	basePort  = 17876
 	portTries = 5
 )
@@ -107,6 +107,7 @@ func main() {
 	mux.HandleFunc("/api/audio/", handleAudioGet)
 	mux.HandleFunc("/api/shutdown", handleShutdown)
 	mux.HandleFunc("/api/open", handleOpenApp)
+	mux.HandleFunc("/api/app-icon", handleAppIcon)
 	mux.HandleFunc("/api/show", handleShow)
 	mux.HandleFunc("/", handleRoot)
 	info.server = &http.Server{Handler: withCORS(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -325,11 +326,14 @@ func handleState(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid date", http.StatusBadRequest)
 		return
 	}
+	configYAML, _ := os.ReadFile(filepath.Join(dataRoot, "config.yaml"))
 	state := map[string]any{
 		"global":        readRaw(filepath.Join(dataRoot, "_学习数据.json")),
 		"globalBackup":  readRaw(filepath.Join(dataRoot, "_学习数据.orig.json")),
 		"day":           readRaw(filepath.Join(dataRoot, date, "作业.json")),
 		"dayBackup":     readRaw(filepath.Join(dataRoot, date, "作业.orig.json")),
+		"configYaml":    string(configYAML),
+		"security":      readRaw(filepath.Join(dataRoot, "security.key")),
 		"date":          date,
 		"shutdownToken": shutdownKey,
 	}
@@ -356,20 +360,39 @@ func handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Global json.RawMessage            `json:"global"`
-		Days   map[string]json.RawMessage `json:"days"`
+		Global     json.RawMessage            `json:"global"`
+		Days       map[string]json.RawMessage `json:"days"`
+		ConfigYaml string                     `json:"configYaml"`
+		Security   json.RawMessage            `json:"security"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
 		http.Error(w, "invalid json", http.StatusBadRequest)
 		return
 	}
 	if len(payload.Global) > 0 && string(payload.Global) != "null" {
-		compact := compactJSON(payload.Global)
+		// 配置与密码分别写入 config.yaml / security.key，旧字段不留在 _学习数据.json。
+		compact := compactGlobalJSON(payload.Global)
 		if err := os.WriteFile(filepath.Join(dataRoot, "_学习数据.json"), compact, 0o644); err != nil {
 			http.Error(w, "save failed", http.StatusInternalServerError)
 			return
 		}
 		_ = os.WriteFile(filepath.Join(dataRoot, "_学习数据.orig.json"), compact, 0o644)
+	}
+	if strings.TrimSpace(payload.ConfigYaml) != "" {
+		if err := os.WriteFile(filepath.Join(dataRoot, "config.yaml"), []byte(payload.ConfigYaml), 0o644); err != nil {
+			http.Error(w, "save config failed", http.StatusInternalServerError)
+			return
+		}
+	}
+	if len(payload.Security) > 0 && string(payload.Security) != "null" {
+		if !json.Valid(payload.Security) {
+			http.Error(w, "invalid security data", http.StatusBadRequest)
+			return
+		}
+		if err := os.WriteFile(filepath.Join(dataRoot, "security.key"), compactJSON(payload.Security), 0o644); err != nil {
+			http.Error(w, "save security failed", http.StatusInternalServerError)
+			return
+		}
 	}
 	for day, raw := range payload.Days {
 		if !validDate(day) || len(raw) == 0 || string(raw) == "null" {
@@ -398,6 +421,20 @@ func compactJSON(raw json.RawMessage) []byte {
 	out, err := json.Marshal(v)
 	if err != nil {
 		return raw
+	}
+	return out
+}
+
+func compactGlobalJSON(raw json.RawMessage) []byte {
+	var v map[string]any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return compactJSON(raw)
+	}
+	delete(v, "config")
+	delete(v, "security")
+	out, err := json.Marshal(v)
+	if err != nil {
+		return compactJSON(raw)
 	}
 	return out
 }
@@ -479,7 +516,7 @@ func mimeFor(name string) string {
 }
 
 func handleAudioGet(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -489,13 +526,21 @@ func handleAudioGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := filepath.Join(audioRoot, name)
-	data, err := os.ReadFile(target)
+	file, err := os.Open(target)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", mimeFor(name))
-	_, _ = w.Write(data)
+	w.Header().Set("Accept-Ranges", "bytes")
+	// ServeContent 负责 Range / 206 / Content-Length，浏览器才能得到准确时长并拖动进度。
+	http.ServeContent(w, r, name, info.ModTime(), file)
 }
 
 func handleShutdown(w http.ResponseWriter, r *http.Request) {
@@ -557,6 +602,51 @@ func handleOpenApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, []byte(`{"ok":true}`))
 }
 
+// 返回希沃程序的关联图标（Windows 下用系统 Shell 提取 exe 图标为 PNG）。
+func handleAppIcon(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if runtime.GOOS != "windows" {
+		http.NotFound(w, r)
+		return
+	}
+	kind := r.URL.Query().Get("app")
+	if kind != "board" && kind != "visualizer" {
+		http.Error(w, "unknown app", http.StatusBadRequest)
+		return
+	}
+	exePath, err := findSeewo(kind)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	tmp, err := os.CreateTemp("", "hw-app-icon-*.png")
+	if err != nil {
+		http.Error(w, "icon failed", http.StatusInternalServerError)
+		return
+	}
+	outPath := tmp.Name()
+	_ = tmp.Close()
+	defer os.Remove(outPath)
+	script := `$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Drawing; $icon=[System.Drawing.Icon]::ExtractAssociatedIcon($env:HW_ICON_TARGET); if($null -eq $icon){exit 1}; $icon.ToBitmap().Save($env:HW_ICON_OUT,[System.Drawing.Imaging.ImageFormat]::Png)`
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+	cmd.Env = append(os.Environ(), "HW_ICON_TARGET="+exePath, "HW_ICON_OUT="+outPath)
+	if err := cmd.Run(); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data)
+}
+
 // 查找希沃程序。可用环境变量 HW_SEEWO_BOARD / HW_SEEWO_VISUALIZER 指定 exe 路径。
 func findSeewo(kind string) (string, error) {
 	envKey := "HW_SEEWO_BOARD"
@@ -575,6 +665,17 @@ func findSeewo(kind string) (string, error) {
 	}
 	if runtime.GOOS != "windows" {
 		return "", fmt.Errorf("仅 Windows 支持打开%s", label)
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		for _, name := range names {
+			candidate := filepath.Join(dir, name)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate, nil
+			}
+		}
 	}
 	roots := []string{}
 	for _, key := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramData", "LOCALAPPDATA"} {

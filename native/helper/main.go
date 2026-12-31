@@ -12,6 +12,7 @@ func main() {
 	firstRun := flag.Bool("first-run", false, "首次启动引导")
 	countdown := flag.Int("countdown", 0, "独立倒计时秒数")
 	preview := flag.Bool("preview", false, "只预览倒计时，不执行关机")
+	readyFile := flag.String("ready-file", "", "倒计时窗口就绪标记文件")
 	flag.Parse()
 
 	path := *settingsPath
@@ -19,7 +20,7 @@ func main() {
 		path = defaultSettingsPath()
 	}
 	if *countdown > 0 {
-		runCountdown(*countdown, *preview)
+		runCountdown(*countdown, *preview, *readyFile)
 		return
 	}
 	settings := loadSettings(path)

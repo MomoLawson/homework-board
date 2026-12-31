@@ -19,25 +19,22 @@
   .marquee.bottom .track{animation-direction:reverse;color:rgba(255,255,255,.27);}
   @keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
   .panel{position:relative;z-index:1;text-align:center;padding:40px 64px;}
-  .kicker{font-size:clamp(14px,1.4vw,20px);letter-spacing:.42em;text-transform:uppercase;color:rgba(232,166,107,.9);font-weight:800;margin-bottom:12px;}
+  .kicker{font-size:clamp(18px,2.2vw,38px);letter-spacing:.42em;text-transform:uppercase;color:rgba(232,166,107,.9);font-weight:800;margin-bottom:12px;}
   .count{font-size:clamp(180px,26vw,430px);line-height:.92;font-weight:900;letter-spacing:-.06em;text-shadow:0 0 70px rgba(191,90,242,.55),0 0 160px rgba(232,166,107,.25);font-variant-numeric:tabular-nums;}
   .mode{font-size:clamp(18px,2vw,28px);font-weight:700;color:rgba(255,255,255,.9);margin-top:4px;}
   .warning{margin:20px auto 0;max-width:720px;font-size:clamp(13px,1.35vw,19px);line-height:1.7;color:rgba(255,255,255,.55);}
-  .cancel{display:inline-flex;align-items:center;gap:10px;margin-top:28px;padding:14px 36px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;font-size:17px;font-weight:700;font-family:inherit;cursor:pointer;backdrop-filter:blur(12px);}
-  .cancel:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);}
-  body.preview .kicker{color:#6fb4e8;} body.preview .cancel{display:none;}
+  body.preview .kicker{color:#6fb4e8;}
 </style>
 </head>
 <body>
-  <div class="marquee top"><div class="track"><span>自动关机倒计时 · AUTO SHUTDOWN · 请保存所有工作 ·</span><span>自动关机倒计时 · AUTO SHUTDOWN · 请保存所有工作 ·</span><span>自动关机倒计时 · AUTO SHUTDOWN · 请保存所有工作 ·</span><span>自动关机倒计时 · AUTO SHUTDOWN · 请保存所有工作 ·</span></div></div>
+  <div class="marquee top"><div class="track"><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span></div></div>
   <main class="panel">
-    <div class="kicker" id="kicker">AUTO SHUTDOWN · 自动关机</div>
+    <div class="kicker" id="kicker">SHUTDOWN IN</div>
     <div class="count" id="count">60</div>
     <div class="mode" id="mode">倒计时结束后将关机</div>
-    <p class="warning" id="warning">请保存所有工作。按 Esc 或点击下方按钮可取消本次关机。</p>
-    <button class="cancel" id="cancel" type="button">取消关机</button>
+    <p class="warning" id="warning">请保存所有工作。按 Esc 可取消本次关机。</p>
   </main>
-  <div class="marquee bottom"><div class="track"><span>SHUTDOWN · 请保存所有工作 · 关机倒计时 ·</span><span>SHUTDOWN · 请保存所有工作 · 关机倒计时 ·</span><span>SHUTDOWN · 请保存所有工作 · 关机倒计时 ·</span><span>SHUTDOWN · 请保存所有工作 · 自动关机倒计时 ·</span></div></div>
+  <div class="marquee bottom"><div class="track"><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span><span>SHUTDOWN IN · 请保存所有工作 ·</span></div></div>
 <script>
 (function () {
   'use strict';
@@ -52,14 +49,12 @@
   countEl.textContent = String(remaining);
   if (preview) {
     document.body.classList.add('preview');
-    kickerEl.textContent = 'PREVIEW · 自动关机预览';
     modeEl.textContent = '预览不会执行关机，倒计时结束后自动关闭';
     warningEl.textContent = '按 Esc 可提前结束预览。';
   }
   function cancel() {
     try { if (window.homeworkBridge && window.homeworkBridge.cancelCountdown) window.homeworkBridge.cancelCountdown(); } catch (e) {}
   }
-  document.getElementById('cancel').addEventListener('click', cancel);
   window.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') { event.preventDefault(); cancel(); }
   });

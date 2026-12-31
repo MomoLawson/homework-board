@@ -57,7 +57,7 @@ jobs:
           tag = __import__('os').environ['GITHUB_REF_NAME']
           base = Path('.')
           out = base / f'homework-board-browser-{tag}.zip'
-          files = ['作业板.html', '作业板服务器.exe', '启动作业板.bat', 'config.yaml', 'server.ps1', '使用说明.md', 'README.md', 'LICENSE']
+          files = ['作业板.html', '作业板服务器.exe', '启动作业板.bat', 'config.yaml', 'server.ps1', '使用说明.md', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.md']
           with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
               for name in files:
                   p = base / name

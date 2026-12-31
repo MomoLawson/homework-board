@@ -14,19 +14,19 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 	"gioui.org/widget/material"
 )
 
 type countdownUI struct {
-	th      *material.Theme
-	preview bool
-	seconds int
-	endTime time.Time
-	cancel  widget.Clickable
+	th        *material.Theme
+	preview   bool
+	seconds   int
+	endTime   time.Time
+	readyFile string
+	readyOnce bool
 }
 
-func runCountdown(seconds int, preview bool) {
+func runCountdown(seconds int, preview bool, readyFile string) {
 	if seconds < 5 {
 		seconds = 5
 	}
@@ -34,10 +34,11 @@ func runCountdown(seconds int, preview bool) {
 		seconds = 600
 	}
 	ui := &countdownUI{
-		th:      newBundledTheme(),
-		preview: preview,
-		seconds: seconds,
-		endTime: time.Now().Add(time.Duration(seconds) * time.Second),
+		th:        newBundledTheme(),
+		preview:   preview,
+		seconds:   seconds,
+		endTime:   time.Now().Add(time.Duration(seconds) * time.Second),
+		readyFile: readyFile,
 	}
 	// Windows 下轮询 Esc。倒计时窗口是全屏置顶的，Esc 用于取消本次关机/预览。
 	go func() {
@@ -70,6 +71,10 @@ func runCountdown(seconds int, preview bool) {
 				gtx := app.NewContext(&ops, e)
 				ui.layout(gtx)
 				e.Frame(gtx.Ops)
+				if ui.readyFile != "" && !ui.readyOnce {
+					ui.readyOnce = true
+					_ = os.WriteFile(ui.readyFile, []byte("ready"), 0o644)
+				}
 			default:
 				handleCountdownPlatformEvent(e)
 			}
@@ -78,14 +83,7 @@ func runCountdown(seconds int, preview bool) {
 	app.Main()
 }
 
-func (ui *countdownUI) processClicks(gtx layout.Context) {
-	if ui.cancel.Clicked(gtx) {
-		os.Exit(2)
-	}
-}
-
 func (ui *countdownUI) layout(gtx layout.Context) layout.Dimensions {
-	ui.processClicks(gtx)
 	paint.Fill(gtx.Ops, uiBg)
 	remaining := int(time.Until(ui.endTime).Seconds() + 0.999)
 	if remaining < 0 {
@@ -98,10 +96,7 @@ func (ui *countdownUI) layout(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X/2 + gtx.Dp(unit.Dp(200))
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						label := "AUTO SHUTDOWN · 自动关机"
-						if ui.preview {
-							label = "PREVIEW · 自动关机预览"
-						}
+						label := "SHUTDOWN IN"
 						l := material.Label(ui.th, unit.Sp(20), label)
 						l.Color = uiAccent
 						l.Font.Weight = font.Bold
@@ -126,24 +121,13 @@ func (ui *countdownUI) layout(gtx layout.Context) layout.Dimensions {
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(18)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						warning := "请保存所有工作。按 Esc 或点击下方按钮可取消本次关机。"
+						warning := "请保存所有工作。按 Esc 可取消本次关机。"
 						if ui.preview {
-							warning = "按 Esc 或点击下方按钮可提前结束预览。"
+							warning = "按 Esc 可提前结束预览。"
 						}
 						l := material.Body1(ui.th, warning)
 						l.Color = uiMuted
 						return l.Layout(gtx)
-					}),
-					layout.Rigid(layout.Spacer{Height: unit.Dp(26)}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						label := "取消关机"
-						if ui.preview {
-							label = "结束预览"
-						}
-						btn := material.Button(ui.th, &ui.cancel, label)
-						btn.Background = uiPanel
-						btn.Color = uiText
-						return btn.Layout(gtx)
 					}),
 				)
 			})
@@ -166,9 +150,9 @@ func (ui *countdownUI) marquee(gtx layout.Context, bottom bool) layout.Dimension
 	if bottom {
 		offset = step - offset
 	}
-	textValue := "自动关机倒计时 · AUTO SHUTDOWN · 请保存所有工作 · "
+	textValue := "SHUTDOWN IN · 请保存所有工作 · "
 	if bottom {
-		textValue = "SHUTDOWN · 请保存所有工作 · 关机倒计时 · "
+		textValue = "SHUTDOWN IN · 请保存所有工作 · "
 	}
 	for i := -1; i < 3; i++ {
 		x := -offset + i*step

@@ -43,21 +43,17 @@
         <i></i><span id="dataBtnText">未连接文件夹</span>
       </button>
       <button class="btn btn-primary" id="addBtn" title="布置作业（N）">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="addBtnText">布置作业</span>
+        <span data-icon="plus"></span><span id="addBtnText">布置作业</span>
       </button>
-      <button class="icon-btn" id="settingsBtn" aria-label="设置" title="设置（S）">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-      <button class="icon-btn" id="fsBtn" aria-label="全屏" title="全屏（F）">
-        <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-      </button>
+      <button class="icon-btn" id="settingsBtn" aria-label="设置" title="设置（S）"><span data-icon="settings"></span></button>
+      <button class="icon-btn" id="fsBtn" aria-label="全屏" title="全屏（F）"><span data-icon="maximize-2"></span></button>
     </div>
   </header>
 
   <!-- ======================= 作业列表 ======================= -->
   <main class="board">
     <div class="storage-banner" id="storageBanner">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span data-icon="triangle-alert"></span>
       <span class="banner-text"><b>未连接数据文件夹</b><em>冰点还原会清空浏览器数据。请选择一个 D 盘或 U 盘中的数据文件夹，作业会按天存进日期子文件夹。</em></span>
       <button class="banner-btn" id="bannerConnect">选择数据文件夹</button>
     </div>
@@ -79,24 +75,25 @@
 <!-- ======================= 右侧竖向分贝计 ======================= -->
 <div class="sound-dock" id="soundDock" aria-label="环境声压">
   <button class="sound-toggle" id="micBtn" aria-label="开启分贝计" title="开启分贝计">
-    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg>
+    <span data-icon="mic"></span>
   </button>
   <div class="sound-readout"><span id="dbValue">--</span><small>dB</small></div>
   <div class="sound-meter"><div class="sound-meter-fill" id="soundBarFill"></div><span class="sound-threshold" id="soundThreshold"></span></div>
   <div class="dock-tools">
     <button class="dock-tool" id="seewoBoardBtn" type="button" title="打开希沃白板" aria-label="打开希沃白板">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 10l3 2-3 2M12 14h5"/></svg>
+      <span data-icon="presentation"></span>
     </button>
     <button class="dock-tool" id="seewoCamBtn" type="button" title="打开希沃视频展台" aria-label="打开希沃视频展台">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11a1 1 0 0 1 1 1v1.2l4-2.2v10l-4-2.2V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="9" cy="12" r="2"/></svg>
+      <span data-icon="video"></span>
     </button>
   </div>
 </div>
 
+<div class="more-backdrop" id="moreBackdrop" aria-hidden="true"></div>
 <div class="more-dock" id="moreDock">
   <button class="more-toggle" id="moreBtn" type="button" aria-label="更多" aria-expanded="false" title="更多">
-    <span class="more-dots">…</span>
-    <svg class="more-power" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10"/><path d="M6.3 5.3a8 8 0 1 0 11.4 0"/></svg>
+    <span class="more-dots"><span data-icon="more-horizontal"></span></span>
+    <span class="more-power" data-icon="power"></span>
     <svg class="more-hold-ring" id="moreHoldRing" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" pathLength="100"></circle></svg>
   </button>
   <div class="more-menu" id="moreMenu" aria-hidden="true">
@@ -119,11 +116,10 @@
     <div class="shutdown-track"><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span><span>关机倒计时 · SYSTEM SHUTDOWN · 请保存所有工作 · </span></div>
   </div>
   <div class="shutdown-panel">
-    <div class="shutdown-kicker">SHUTDOWN · 系统关机</div>
+    <div class="shutdown-kicker" id="shutdownKicker">SHUTDOWN IN</div>
     <div class="shutdown-count" id="shutdownCount">10</div>
     <div class="shutdown-mode" id="shutdownMode">演示模式：不会执行关机</div>
-    <p class="shutdown-warning">长按确认已完成。倒计时结束后执行关机；按 Esc 或下方按钮可取消。</p>
-    <button class="shutdown-cancel" id="shutdownCancel" type="button">取消关机</button>
+    <p class="shutdown-warning">长按确认已完成。倒计时结束后执行关机；按 Esc 可取消。</p>
   </div>
   <div class="shutdown-marquee shutdown-marquee-bottom">
     <div class="shutdown-track"><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span><span>SHUTDOWN IN 10 · 请保存所有工作 · 关机倒计时 · </span></div>
@@ -138,7 +134,7 @@
     <div class="lb-title-row"><strong id="listenTitle">英语听力</strong><span id="listenSub"></span></div>
   </div>
   <button class="listen-play" id="listenToggleBtn" aria-label="暂停">
-    <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    <span data-icon="pause"></span>
   </button>
   <span class="listen-time" id="listenTime">00:00 / 00:00</span>
   <input class="listen-progress" id="listenSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度">
@@ -146,7 +142,7 @@
   <label class="lb-volume">音量 <input type="range" id="listenVolume" min="0" max="100" value="100"><span id="listenVolumeVal">100%</span></label>
   <label class="lb-opacity"><span id="spectrumLabel">频谱</span> <input type="range" id="spectrumOpacity" min="0" max="100" value="55"><span id="spectrumOpacityVal">55%</span></label>
   <button class="listen-stop" id="listenStopBtn" aria-label="结束播放">
-    <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    <span data-icon="square"></span>
   </button>
 </div>
 
@@ -158,9 +154,7 @@
         <p class="modal-kicker" id="addKicker">NEW ASSIGNMENTS</p>
         <h2 id="addTitle">布置作业</h2>
       </div>
-      <button class="icon-btn" data-close="addModal" aria-label="关闭">
-        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
+      <button class="icon-btn" data-close="addModal" aria-label="关闭"><span data-icon="x"></span></button>
     </header>
 
     <div class="modal-body">
@@ -229,9 +223,7 @@
         <p class="modal-kicker">SETTINGS</p>
         <h2 id="settingsTitle">设置</h2>
       </div>
-      <button class="icon-btn" data-close="settingsModal" aria-label="关闭">
-        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
+      <button class="icon-btn" data-close="settingsModal" aria-label="关闭"><span data-icon="x"></span></button>
     </header>
 
     <div class="settings-tabs" role="tablist" aria-label="设置分类">
@@ -240,6 +232,8 @@
       <button class="settings-tab" data-tab="notify" role="tab" aria-selected="false">通知与课表</button>
       <button class="settings-tab" data-tab="data" role="tab" aria-selected="false">配置与数据</button>
       <button class="settings-tab" data-tab="experimental" role="tab" aria-selected="false">实验</button>
+      <button class="settings-tab" data-tab="advanced" role="tab" aria-selected="false">高级</button>
+      <button class="settings-tab" data-tab="about" role="tab" aria-selected="false">关于</button>
       <button class="settings-tab" data-tab="security" role="tab" aria-selected="false">安全</button>
     </div>
 
@@ -286,6 +280,12 @@
       </div>
 
       <div class="settings-pane" data-pane="notify">
+      <section class="sect">
+        <h3>通知显示</h3>
+        <label class="input inline-input"><span>通知字号</span><input id="setNoticeFontSize" type="number" min="11" max="40" inputmode="numeric"><span>px（11–40）</span></label>
+        <p class="hint-line">同步影响顶部通知的标题小字、正文和倒计时数字；默认 15px。</p>
+      </section>
+
       <section class="sect">
         <h3>发布通知</h3>
         <p class="hint-line">通知会显示在页面顶部；也可以点右下角「…」→「发布通知」。</p>
@@ -394,6 +394,8 @@
           <p class="hint-line">几乎关闭所有过渡动画，适合晕动敏感或需要极致响应速度的场景；与「更多动画」同时开启时以减弱为准。</p>
           <label class="switch-row"><span>按学科分类动态字号</span><input type="checkbox" class="switch" id="setExperimentalDynamicFont"></label>
           <p class="hint-line">根据每栏作业数量自动计算字号，尽量在一屏内完整显示。</p>
+          <label class="switch-row"><span>高对比度界面</span><input type="checkbox" class="switch" id="setExperimentalHighContrast"></label>
+          <p class="hint-line">纯黑背景、纯白文字和更粗边框，适合强光、投影或视力较弱的环境。开启后覆盖浅色/深色主题。</p>
         </section>
 
         <section class="sect">
@@ -407,6 +409,88 @@
         </section>
 
         <p class="hint-line">所有实验功能互相独立，可任意组合开启。</p>
+      </div>
+
+      <div class="settings-pane" data-pane="advanced">
+        <section class="sect">
+          <h3>作业卡显示（config.yaml · display）</h3>
+          <div class="grid-2">
+            <label class="input"><span>作业字号（16–60 px）</span><input id="setHwFontSize" type="number" min="16" max="60"></label>
+            <label class="input"><span>行高（1–2.6）</span><input id="setHwLineHeight" type="number" step="0.01" min="1" max="2.6"></label>
+            <label class="input"><span>卡片间距（0–24 px）</span><input id="setItemGap" type="number" min="0" max="24"></label>
+            <label class="input"><span>对比度（0.8–1.6）</span><input id="setDisplayContrast" type="number" step="0.01" min="0.8" max="1.6"></label>
+          </div>
+          <p class="hint-line">这些项目以前只能在 config.yaml 中修改，现在可以直接在设置里调整。</p>
+        </section>
+
+        <section class="sect">
+          <h3>预测与输入</h3>
+          <label class="switch-row"><span>启用输入预测</span><input type="checkbox" class="switch" id="setPredictionEnabled"></label>
+          <div class="grid-2">
+            <label class="input"><span>最多建议条数（1–10）</span><input id="setPredictionMax" type="number" min="1" max="10"></label>
+            <label class="input"><span>最短词长（1–6）</span><input id="setPredictionMin" type="number" min="1" max="6"></label>
+          </div>
+        </section>
+
+        <section class="sect">
+          <h3>听力、时间与发布</h3>
+          <div class="grid-2">
+            <label class="input"><span>听力标题后缀</span><input id="setListenSuffix" maxlength="12"></label>
+            <label class="input"><span>频谱柱数（16–160）</span><input id="setSpectrumBars" type="number" min="16" max="160"></label>
+            <label class="input"><span>「其他时间」默认偏移（分钟）</span><input id="setOtherOffset" type="number" min="0" max="240"></label>
+            <label class="input"><span>定时发布标签</span><input id="setPublishLabel" maxlength="12"></label>
+          </div>
+        </section>
+
+        <section class="sect">
+          <h3>界面文案（config.yaml · ui）</h3>
+          <div class="grid-2">
+            <label class="input"><span>待收数量后缀</span><input id="setUiPending" maxlength="12"></label>
+            <label class="input"><span>不收数量后缀</span><input id="setUiNoDue" maxlength="12"></label>
+            <label class="input"><span>已收数量后缀</span><input id="setUiDone" maxlength="12"></label>
+            <label class="input"><span>作业板标题</span><input id="setUiBoardTitle" maxlength="24"></label>
+          </div>
+        </section>
+
+        <section class="sect">
+          <h3>主题颜色（config.yaml · theme）</h3>
+          <div class="grid-3">
+            <label class="input"><span>强调色</span><input id="setThemeAccent" type="color"></label>
+            <label class="input"><span>高亮强调</span><input id="setThemeAccentBright" type="color"></label>
+            <label class="input"><span>绿色</span><input id="setThemeGreen" type="color"></label>
+            <label class="input"><span>红色</span><input id="setThemeRed" type="color"></label>
+            <label class="input"><span>背景</span><input id="setThemeBg" type="color"></label>
+            <label class="input"><span>深背景</span><input id="setThemeBgDeep" type="color"></label>
+          </div>
+        </section>
+
+        <section class="sect">
+          <h3>保存行为</h3>
+          <label class="switch-row"><span>设置自动保存</span><input type="checkbox" class="switch" id="setSettingsAutosave"></label>
+          <p class="hint-line">关闭后，修改设置需要点击「保存设置」才会写入 config.yaml。</p>
+        </section>
+      </div>
+
+      <div class="settings-pane" data-pane="about">
+        <section class="sect about-page">
+          <div class="about-mark" aria-hidden="true"><img src="__LOGO_DATA_URI__" alt=""></div>
+          <h3>作业板 <span id="aboutVersion">5.0.0</span></h3>
+          <p class="about-desc">面向教室大屏的离线作业板：按科目布置作业、按收交时间排序并倒计时，支持英语听力、分贝提醒、通知、课表与自动关机。</p>
+          <div class="about-rows">
+            <div class="about-row"><span>GitHub 仓库</span><a href="https://github.com/MomoLawson/homework-board" data-external="github">github.com/MomoLawson/homework-board</a></div>
+            <div class="about-row"><span>许可证</span><span>MIT License</span></div>
+            <div class="about-row"><span>图标</span><span>Lucide Icons（ISC License）</span></div>
+            <div class="about-row"><span>YAML 解析</span><span>js-yaml（MIT License）</span></div>
+            <div class="about-row"><span>内置字体</span><span>Noto Sans CJK SC（SIL OFL 1.1）</span></div>
+            <div class="about-row"><span>桌面框架</span><span>Electron（MIT License）</span></div>
+            <div class="about-row"><span>本地服务</span><span>Go / Gio（BSD-3-Clause / MIT）</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="openGithubBtn" type="button">打开 GitHub 仓库</button>
+            <button class="btn" id="openLicenseBtn" type="button">查看许可证</button>
+          </div>
+          <p class="hint-line">许可证全文随程序分发，也可在 GitHub 仓库的 LICENSE、src/vendor 目录查看。</p>
+        </section>
       </div>
 
       <div class="settings-pane" data-pane="security">
@@ -463,9 +547,7 @@
         <p class="modal-kicker">NOTICE · 通知</p>
         <h2 id="noticeTitle">发布通知</h2>
       </div>
-      <button class="icon-btn" data-close="noticeModal" aria-label="关闭">
-        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
+      <button class="icon-btn" data-close="noticeModal" aria-label="关闭"><span data-icon="x"></span></button>
     </header>
     <div class="modal-body">
       <label class="input"><span>通知内容</span>
@@ -493,9 +575,7 @@
         <p class="modal-kicker">DATA FOLDER · 冰点还原环境</p>
         <h2 id="dataTitle">数据文件夹</h2>
       </div>
-      <button class="icon-btn" data-close="dataModal" aria-label="关闭">
-        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
+      <button class="icon-btn" data-close="dataModal" aria-label="关闭"><span data-icon="x"></span></button>
     </header>
     <div class="modal-body">
       <div class="data-status-card">
@@ -507,7 +587,10 @@
       </div>
       <p class="hint-line" style="margin-top:12px">本页面不写入浏览器缓存。选择一个文件夹后，所有学习数据都会保存在里面，每天的作业放进以日期命名的子文件夹。</p>
       <pre class="data-tree" id="dataTree">作业数据/
-├─ _学习数据.json      配置、猜你想输、提醒音
+├─ _学习数据.json      输入记忆、课表、提醒音
+├─ config.yaml         界面、时段、听力与通知配置
+├─ security.key        超级管理员密码哈希
+├─ 音频/               英语听力
 └─ 2026-11-29/
    └─ 作业.json        当天作业</pre>
       <div class="btn-row" style="margin-top:14px">

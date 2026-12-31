@@ -198,7 +198,7 @@ func (ui *settingsUI) collectSettings() (AppSettings, error) {
 	s.AutoShutdownSeconds = seconds
 	s.CountdownRenderer = ui.renderer.Value
 	if s.CountdownRenderer != "electron" {
-		s.CountdownRenderer = "gio"
+		s.CountdownRenderer = "winui3"
 	}
 	normalizeSettings(&s)
 	return s, nil
@@ -395,7 +395,7 @@ func (ui *settingsUI) processClicks(gtx layout.Context) {
 		ui.spawnPreview("electron")
 	}
 	if ui.previewGio.Clicked(gtx) {
-		ui.spawnPreview("gio")
+		ui.spawnPreview("winui3")
 	}
 	if !ui.firstRun {
 		for i := range ui.nav {
@@ -899,7 +899,7 @@ func (ui *settingsUI) shutdownCards(withPreview bool) []layout.Widget {
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						radio := material.RadioButton(ui.th, &ui.renderer, "gio", "Gio（默认）· 原生窗口")
+						radio := material.RadioButton(ui.th, &ui.renderer, "winui3", "WinUI3 风格（默认）· Windows 原生窗口")
 						radio.Color = uiText
 						radio.IconColor = uiAccent
 						radio.TextSize = unit.Sp(13.5)
@@ -928,7 +928,7 @@ func (ui *settingsUI) shutdownCards(withPreview bool) []layout.Widget {
 						return ui.buttonRow(gtx,
 							buttonSpec{&ui.previewBoard, "作业板内", false},
 							buttonSpec{&ui.previewElectron, "Electron", false},
-							buttonSpec{&ui.previewGio, "Gio", false},
+							buttonSpec{&ui.previewGio, "WinUI3", false},
 						)
 					}),
 				)
