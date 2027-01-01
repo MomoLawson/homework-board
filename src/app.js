@@ -16,7 +16,7 @@ const PALETTE = ['#E8A66B','#6FB4E8','#A79BF2','#62D3B0','#F2C14E','#8FD16A','#E
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const HW_BRIDGE = (typeof window !== 'undefined' && window.homeworkBridge && window.homeworkBridge.isElectron) ? window.homeworkBridge : null;
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '4.1.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));

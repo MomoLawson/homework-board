@@ -4,8 +4,8 @@
 
 面向教室希沃大屏的离线作业板。提供两种运行方式：
 
-- **Electron 桌面版（5.x，推荐）**：安装 `作业板.exe` 后直接运行，内置托盘、开机自启、自动关机、Gio 原生应用设置和首次引导，不再需要本地 HTTP 服务器。
-- **浏览器备用版（5.x）**：单文件 HTML + 原生 Go 本地服务器（Windows 可执行文件），不使用浏览器存储，学习数据保存在 HTML 同级的 `作业数据/`；继续作为备用与开发方式保留。
+- **Electron 桌面版（4.x，推荐）**：安装 `作业板.exe` 后直接运行，内置托盘、开机自启、自动关机、Gio 原生应用设置和首次引导，不再需要本地 HTTP 服务器。
+- **浏览器备用版（4.x）**：单文件 HTML + 原生 Go 本地服务器（Windows 可执行文件），不使用浏览器存储，学习数据保存在 HTML 同级的 `作业数据/`；继续作为备用与开发方式保留。
 
 源码仓库：<https://github.com/MomoLawson/homework-board>（MIT）。正式安装包 / 更新包 / 浏览器备用版全部由 GitHub Actions 构建并发布到 [Releases](https://github.com/MomoLawson/homework-board/releases)。
 
@@ -28,15 +28,15 @@
 - `scripts/package.py`：生成更新包 zip（按需使用，包名带当前日期）。
 - `更新包/`：Windows 更新脚本与说明；payload 为生成目录，不纳入 git。
 
-## Electron 5.x 桌面版
+## Electron 4.x 桌面版
 
-- 安装包：`homework-board-setup-5.0.0.exe`（GitHub Releases 中的安装包），NSIS 安装向导，支持当前用户安装 / 所有用户安装、自选安装目录，暂时未签名。
+- 安装包：`homework-board-setup-4.1.0.exe`（GitHub Releases 中的安装包），NSIS 安装向导，支持当前用户安装 / 所有用户安装、自选安装目录，暂时未签名。
 - 数据目录：默认 `%APPDATA%\作业板\作业数据`，应用设置 `%APPDATA%\作业板\应用设置.json`；卸载时默认保留数据，卸载器会询问是否同时删除。
 - 托盘：左键打开作业板；右键菜单为「打开作业板 / 作业板设置 / 应用设置 / 退出应用」。单实例运行，再次启动会唤醒已有窗口。
 - 首次启动：Gio 五步引导（欢迎 → 数据迁移 → 开机自启与托盘 → 自动关机 → 完成）。
 - Gio 辅助工具：`作业板辅助工具.exe`，负责应用设置、首次引导、独立关机倒计时、数据迁移/更改数据目录/U 盘导出与恢复；数据操作成功后会自动重启 Electron 应用。设置与引导采用侧栏 + 卡片布局、竖向滚动，并内置 Noto Sans CJK SC 字体，不依赖系统字体。
 - 自动关机：默认关闭；时间默认 22:00，倒计时默认 60 秒（5–600 秒）。作业板窗口聚焦且处于 HTML 全屏时使用板内倒计时，其余情况使用独立倒计时（渲染器可选 WinUI3 风格默认 / Electron，WinUI3 不可用时自动回退 Electron）；取消后当天不再触发，错过不补执行。
-- 日常更新：GitHub Releases 中的 `homework-board-update-v5.0.0.zip`（整包程序文件 + `update.ps1`，脚本为 GBK 编码，自动定位安装目录，必要时提权；更新前需手动退出应用，不碰 `%APPDATA%` 数据）。
+- 日常更新：GitHub Releases 中的 `homework-board-update-v4.1.0.zip`（整包程序文件 + `update.ps1`，脚本为 GBK 编码，自动定位安装目录，必要时提权；更新前需手动退出应用，不碰 `%APPDATA%` 数据）。
 - 浏览器备用版仍在 Releases 的 `homework-board-browser-vX.Y.Z.zip` 中提供。
 
 ## 构建
@@ -61,7 +61,7 @@ go run ../../scripts/electron_icon.go ../../branding/logo-256.png ../../electron
 cd ../../electron
 npm ci
 npx electron-builder --win nsis --x64 --publish never
-python ../scripts/package_electron_update.py v5.0.0
+python ../scripts/package_electron_update.py v4.1.0
 ```
 
 本机调试 Electron（macOS/Linux 需把辅助工具换成对应平台构建；`HW_APPDATA_DIR` 可隔离测试数据目录）：
@@ -71,7 +71,7 @@ cd electron
 npm start
 ```
 
-## 本版新增（5.0.0，2026-12）
+## 本版新增（4.1.0，2026-12）
 
 - **数据文件拆分**：界面/时段/听力/通知等配置保存到 `config.yaml`；超级管理员与学科密码哈希保存到 `security.key`；`_学习数据.json` 只保留输入记忆、课表、提醒音与签名。旧版 `_学习数据.json` 中的 `config` / `security` 首次载入后自动迁移。
 - **成熟库**：不再使用手写 YAML/JSON 解析；页面内嵌 js-yaml，Electron 使用 js-yaml 读取校准时间，JSON 使用原生 `JSON.parse`。

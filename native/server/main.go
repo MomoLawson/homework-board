@@ -22,7 +22,7 @@ import (
 
 const (
 	appID     = "homework-board"
-	appVer    = "5.0.0"
+	appVer    = "4.1.0"
 	basePort  = 17876
 	portTries = 5
 )
